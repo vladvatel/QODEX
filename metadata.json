@@ -1,0 +1,6 @@
+{
+  "name": "QODEX",
+  "description": "Offline mobile IDE for Android built with Kotlin and Jetpack Compose.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

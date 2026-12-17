@@ -1,0 +1,973 @@
+package com.example.qodex.viewmodel
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.qodex.data.ProjectFileRepository
+import com.example.qodex.data.ProjectSearchMatch
+import com.example.qodex.data.SettingsRepository
+import com.example.qodex.data.ZipProjectManager
+import com.example.qodex.engine.CodeCompletionEngine
+import com.example.qodex.engine.CodeFormatter
+import com.example.qodex.engine.CompletionSuggestion
+import com.example.qodex.engine.RuntimeEngineRegistry
+import com.example.qodex.engine.RuntimeExecutionResult
+import com.example.qodex.engine.StaticCodeAnalyzer
+import com.example.qodex.model.AppLanguage
+import com.example.qodex.model.CodeLanguage
+import com.example.qodex.model.DebugVariable
+import com.example.qodex.model.DebuggerState
+import com.example.qodex.model.DiagnosticIssue
+import com.example.qodex.model.EditorTab
+import com.example.qodex.model.FileNode
+import com.example.qodex.model.IdeSettings
+import com.example.qodex.model.IdeThemeId
+import com.example.qodex.model.IssueSeverity
+import com.example.qodex.model.LanguageRuntimeSpec
+import com.example.qodex.model.ProjectInfo
+import com.example.qodex.model.TerminalEntry
+import com.example.qodex.model.TerminalEntryType
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.File
+
+data class NotificationBanner(
+    val message: String,
+    val isError: Boolean = false
+)
+
+data class WebPreviewPayload(
+    val title: String,
+    val htmlContent: String,
+    val baseUrl: String
+)
+
+data class QodexUiState(
+    val isLoading: Boolean = true,
+    val projects: List<ProjectInfo> = emptyList(),
+    val activeProject: ProjectInfo? = null,
+    val fileTree: List<FileNode> = emptyList(),
+    val openTabs: List<EditorTab> = emptyList(),
+    val activeTabIndex: Int = -1,
+    val diagnostics: List<DiagnosticIssue> = emptyList(),
+    val terminalEntries: List<TerminalEntry> = emptyList(),
+    val isTerminalVisible: Boolean = true,
+    val completions: List<CompletionSuggestion> = emptyList(),
+    val showFindReplaceBar: Boolean = false,
+    val findQuery: String = "",
+    val replaceQuery: String = "",
+    val showProjectSearchModal: Boolean = false,
+    val projectSearchQuery: String = "",
+    val projectSearchResults: List<ProjectSearchMatch> = emptyList(),
+    val showDeveloperProfilesModal: Boolean = false,
+    val webPreviewPayload: WebPreviewPayload? = null,
+    val webConsoleLogs: List<String> = emptyList(),
+    val debuggerState: DebuggerState = DebuggerState(),
+    val languages: List<LanguageRuntimeSpec> = RuntimeEngineRegistry.catalog,
+    val notification: NotificationBanner? = null
+) {
+    val activeTab: EditorTab?
+        get() = openTabs.getOrNull(activeTabIndex)
+}
+
+class QodexViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val settingsRepo = SettingsRepository(application)
+    private val fileRepo = ProjectFileRepository(application)
+    private val zipManager = ZipProjectManager(application, fileRepo)
+
+    val settings: StateFlow<IdeSettings> = settingsRepo.settingsFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = IdeSettings()
+    )
+
+    private val _uiState = MutableStateFlow(QodexUiState())
+    val uiState: StateFlow<QodexUiState> = _uiState.asStateFlow()
+
+    private var autoSaveJob: Job? = null
+    private var notificationJob: Job? = null
+
+    init {
+        bootstrapWorkspace()
+    }
+
+    private fun bootstrapWorkspace() {
+        viewModelScope.launch {
+            val defaultProject = fileRepo.ensureDemoProjectExists()
+            val savedProjectId = settingsRepo.activeProjectIdFlow.first()
+            val projects = fileRepo.listProjects()
+            val active = projects.firstOrNull { it.id == savedProjectId } ?: defaultProject
+
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    projects = projects,
+                    activeProject = active,
+                    terminalEntries = listOf(
+                        TerminalEntry(
+                            text = "QODEX Local Shell v1.0 • Offline Mode (${active.name})",
+                            type = TerminalEntryType.INFO
+                        ),
+                        TerminalEntry(
+                            text = "Type 'help' for built-in offline commands.",
+                            type = TerminalEntryType.OUTPUT
+                        )
+                    )
+                )
+            }
+            loadProjectWorkspace(active, openDefaultDemoTabs = true)
+        }
+    }
+
+    private suspend fun loadProjectWorkspace(project: ProjectInfo, openDefaultDemoTabs: Boolean) {
+        settingsRepo.setActiveProjectId(project.id)
+        val tree = fileRepo.loadFileTree(project.rootPath)
+        val tabs = mutableListOf<EditorTab>()
+
+        if (openDefaultDemoTabs) {
+            val preferredFiles = listOf("main.py", "test.py", "config.json")
+            val allFiles = fileRepo.getAllProjectFiles(project.rootPath)
+            preferredFiles.forEach { targetName ->
+                val found = allFiles.firstOrNull { it.name == targetName }
+                if (found != null) {
+                    val content = fileRepo.readFile(found.absolutePath).getOrDefault("")
+                    val rel = found.relativeTo(File(project.rootPath)).path.replace('\\', '/')
+                    tabs.add(
+                        EditorTab(
+                            filePath = found.absolutePath,
+                            relativePath = rel,
+                            fileName = found.name,
+                            content = content,
+                            savedContent = content,
+                            language = CodeLanguage.fromFileName(found.name)
+                        )
+                    )
+                }
+            }
+            if (tabs.isEmpty() && allFiles.isNotEmpty()) {
+                val first = allFiles.first()
+                val content = fileRepo.readFile(first.absolutePath).getOrDefault("")
+                val rel = first.relativeTo(File(project.rootPath)).path.replace('\\', '/')
+                tabs.add(
+                    EditorTab(
+                        filePath = first.absolutePath,
+                        relativePath = rel,
+                        fileName = first.name,
+                        content = content,
+                        savedContent = content,
+                        language = CodeLanguage.fromFileName(first.name)
+                    )
+                )
+            }
+        }
+
+        _uiState.update {
+            it.copy(
+                activeProject = project,
+                fileTree = tree,
+                openTabs = tabs,
+                activeTabIndex = if (tabs.isNotEmpty()) 0 else -1
+            )
+        }
+        refreshDiagnostics()
+        refreshCompletions()
+    }
+
+    fun selectProject(project: ProjectInfo) {
+        viewModelScope.launch {
+            flushAllUnsavedTabs()
+            loadProjectWorkspace(project, openDefaultDemoTabs = true)
+            showNotification(
+                if (settings.value.appLanguage == AppLanguage.RO) "Proiect deschis: ${project.name}"
+                else "Opened project: ${project.name}"
+            )
+        }
+    }
+
+    fun createProject(name: String) {
+        viewModelScope.launch {
+            fileRepo.createProject(name).onSuccess { created ->
+                flushAllUnsavedTabs()
+                val updatedList = fileRepo.listProjects()
+                _uiState.update { it.copy(projects = updatedList) }
+                loadProjectWorkspace(created, openDefaultDemoTabs = true)
+                showNotification(
+                    if (settings.value.appLanguage == AppLanguage.RO) "Proiect creat: ${created.name}"
+                    else "Created project: ${created.name}"
+                )
+            }.onFailure { err ->
+                showNotification(err.message ?: "Error", isError = true)
+            }
+        }
+    }
+
+    fun openFileInTab(filePath: String, targetLine: Int? = null) {
+        val currentTabs = _uiState.value.openTabs
+        val existingIdx = currentTabs.indexOfFirst { it.filePath == filePath }
+        if (existingIdx >= 0) {
+            _uiState.update { state ->
+                val updated = if (targetLine != null) {
+                    state.openTabs.mapIndexed { i, t ->
+                        if (i == existingIdx) t.copy(cursorLine = targetLine, cursorColumn = 1) else t
+                    }
+                } else state.openTabs
+                state.copy(openTabs = updated, activeTabIndex = existingIdx)
+            }
+            refreshCompletions()
+            return
+        }
+
+        viewModelScope.launch {
+            val projectRoot = _uiState.value.activeProject?.rootPath ?: return@launch
+            fileRepo.readFile(filePath).onSuccess { text ->
+                val file = File(filePath)
+                val rel = file.relativeTo(File(projectRoot)).path.replace('\\', '/')
+                val newTab = EditorTab(
+                    filePath = filePath,
+                    relativePath = rel,
+                    fileName = file.name,
+                    content = text,
+                    savedContent = text,
+                    language = CodeLanguage.fromFileName(file.name),
+                    cursorLine = targetLine ?: 1,
+                    cursorColumn = 1
+                )
+                _uiState.update {
+                    val nextList = it.openTabs + newTab
+                    it.copy(openTabs = nextList, activeTabIndex = nextList.lastIndex)
+                }
+                refreshDiagnostics()
+                refreshCompletions()
+            }.onFailure { err ->
+                showNotification(err.message ?: "Cannot open file", isError = true)
+            }
+        }
+    }
+
+    fun selectTab(index: Int) {
+        if (index !in _uiState.value.openTabs.indices) return
+        _uiState.update { it.copy(activeTabIndex = index) }
+        refreshCompletions()
+    }
+
+    fun closeTab(index: Int) {
+        val tabs = _uiState.value.openTabs
+        if (index !in tabs.indices) return
+        val tabToClose = tabs[index]
+        viewModelScope.launch {
+            if (tabToClose.isDirty) {
+                fileRepo.writeFile(tabToClose.filePath, tabToClose.content)
+            }
+            _uiState.update { state ->
+                val remaining = state.openTabs.filterIndexed { i, _ -> i != index }
+                val nextIndex = when {
+                    remaining.isEmpty() -> -1
+                    state.activeTabIndex > index -> state.activeTabIndex - 1
+                    state.activeTabIndex == index -> index.coerceAtMost(remaining.lastIndex)
+                    else -> state.activeTabIndex
+                }
+                state.copy(openTabs = remaining, activeTabIndex = nextIndex)
+            }
+            refreshCompletions()
+        }
+    }
+
+    fun onEditorContentChanged(newContent: String, selectionOffset: Int) {
+        val idx = _uiState.value.activeTabIndex
+        val tab = _uiState.value.activeTab ?: return
+        val (line, col) = computeLineCol(newContent, selectionOffset)
+
+        val contentChanged = newContent != tab.content
+        val updatedTab = if (contentChanged) {
+            val nextUndo = (tab.undoStack + tab.content).takeLast(30)
+            tab.copy(
+                content = newContent,
+                cursorLine = line,
+                cursorColumn = col,
+                selectionOffset = selectionOffset,
+                undoStack = nextUndo,
+                redoStack = emptyList()
+            )
+        } else {
+            tab.copy(
+                cursorLine = line,
+                cursorColumn = col,
+                selectionOffset = selectionOffset
+            )
+        }
+
+        _uiState.update { state ->
+            state.copy(
+                openTabs = state.openTabs.mapIndexed { i, t -> if (i == idx) updatedTab else t }
+            )
+        }
+
+        if (contentChanged) {
+            refreshDiagnostics()
+            if (settings.value.autoSaveEnabled) {
+                scheduleAutoSave(updatedTab.filePath, newContent)
+            }
+        }
+        refreshCompletions()
+    }
+
+    fun undo() {
+        val idx = _uiState.value.activeTabIndex
+        val tab = _uiState.value.activeTab ?: return
+        val prev = tab.undoStack.lastOrNull() ?: return
+        val updated = tab.copy(
+            content = prev,
+            undoStack = tab.undoStack.dropLast(1),
+            redoStack = (tab.redoStack + tab.content).takeLast(30),
+            selectionOffset = prev.length
+        )
+        _uiState.update { state ->
+            state.copy(openTabs = state.openTabs.mapIndexed { i, t -> if (i == idx) updated else t })
+        }
+        if (settings.value.autoSaveEnabled) scheduleAutoSave(updated.filePath, prev)
+        refreshDiagnostics()
+    }
+
+    fun redo() {
+        val idx = _uiState.value.activeTabIndex
+        val tab = _uiState.value.activeTab ?: return
+        val next = tab.redoStack.lastOrNull() ?: return
+        val updated = tab.copy(
+            content = next,
+            undoStack = (tab.undoStack + tab.content).takeLast(30),
+            redoStack = tab.redoStack.dropLast(1),
+            selectionOffset = next.length
+        )
+        _uiState.update { state ->
+            state.copy(openTabs = state.openTabs.mapIndexed { i, t -> if (i == idx) updated else t })
+        }
+        if (settings.value.autoSaveEnabled) scheduleAutoSave(updated.filePath, next)
+        refreshDiagnostics()
+    }
+
+    fun insertSnippetAtCursor(snippet: String, replaceWordPrefix: Boolean = false) {
+        val tab = _uiState.value.activeTab ?: return
+        val offset = tab.selectionOffset.coerceIn(0, tab.content.length)
+        val prefixLen = if (replaceWordPrefix) {
+            CodeCompletionEngine.extractPrefix(tab.content, offset).length
+        } else 0
+        val start = (offset - prefixLen).coerceAtLeast(0)
+        val newText = tab.content.substring(0, start) + snippet + tab.content.substring(offset)
+        val newOffset = start + snippet.length
+        onEditorContentChanged(newText, newOffset)
+    }
+
+    fun formatActiveFile() {
+        val tab = _uiState.value.activeTab ?: return
+        if (!settings.value.codeFormatterEnabled) {
+            showNotification(
+                if (settings.value.appLanguage == AppLanguage.RO) "Code Formatter este dezactivat din Setări."
+                else "Code Formatter is disabled in Settings."
+            )
+            return
+        }
+        CodeFormatter.format(tab.content, tab.language, settings.value.tabSize)
+            .onSuccess { formatted ->
+                onEditorContentChanged(formatted, formatted.length)
+                saveActiveFileNow()
+                showNotification(
+                    if (settings.value.appLanguage == AppLanguage.RO) "Cod formatat: ${tab.fileName}"
+                    else "Formatted: ${tab.fileName}"
+                )
+            }
+            .onFailure { err ->
+                showNotification(err.message ?: "Format error", isError = true)
+            }
+    }
+
+    fun saveActiveFileNow() {
+        val idx = _uiState.value.activeTabIndex
+        val tab = _uiState.value.activeTab ?: return
+        viewModelScope.launch {
+            fileRepo.writeFile(tab.filePath, tab.content).onSuccess {
+                _uiState.update { state ->
+                    state.copy(
+                        openTabs = state.openTabs.mapIndexed { i, t ->
+                            if (i == idx) t.copy(savedContent = t.content) else t
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    private fun scheduleAutoSave(filePath: String, content: String) {
+        autoSaveJob?.cancel()
+        autoSaveJob = viewModelScope.launch {
+            delay(500L)
+            fileRepo.writeFile(filePath, content).onSuccess {
+                _uiState.update { state ->
+                    state.copy(
+                        openTabs = state.openTabs.map { t ->
+                            if (t.filePath == filePath && t.content == content) {
+                                t.copy(savedContent = content)
+                            } else t
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun flushAllUnsavedTabs() {
+        _uiState.value.openTabs.filter { it.isDirty }.forEach { tab ->
+            fileRepo.writeFile(tab.filePath, tab.content)
+        }
+    }
+
+    fun toggleBreakpoint(line: Int) {
+        val idx = _uiState.value.activeTabIndex
+        val tab = _uiState.value.activeTab ?: return
+        val nextSet = if (line in tab.breakpoints) tab.breakpoints - line else tab.breakpoints + line
+        _uiState.update { state ->
+            state.copy(
+                openTabs = state.openTabs.mapIndexed { i, t ->
+                    if (i == idx) t.copy(breakpoints = nextSet) else t
+                }
+            )
+        }
+    }
+
+    fun createFileOrFolder(parentDirPath: String, name: String, isDirectory: Boolean) {
+        val project = _uiState.value.activeProject ?: return
+        viewModelScope.launch {
+            fileRepo.createEntry(parentDirPath, name, isDirectory).onSuccess { created ->
+                val updatedTree = fileRepo.loadFileTree(project.rootPath)
+                _uiState.update { it.copy(fileTree = updatedTree) }
+                if (!isDirectory) {
+                    openFileInTab(created.absolutePath)
+                }
+                refreshDiagnostics()
+            }.onFailure { err ->
+                showNotification(err.message ?: "Error", isError = true)
+            }
+        }
+    }
+
+    fun renameEntry(node: FileNode, newName: String) {
+        val project = _uiState.value.activeProject ?: return
+        viewModelScope.launch {
+            fileRepo.renameEntry(node.absolutePath, newName).onSuccess { renamed ->
+                val updatedTree = fileRepo.loadFileTree(project.rootPath)
+                val newRel = renamed.relativeTo(File(project.rootPath)).path.replace('\\', '/')
+                _uiState.update { state ->
+                    state.copy(
+                        fileTree = updatedTree,
+                        openTabs = state.openTabs.map { tab ->
+                            if (tab.filePath == node.absolutePath) {
+                                tab.copy(
+                                    filePath = renamed.absolutePath,
+                                    relativePath = newRel,
+                                    fileName = renamed.name,
+                                    language = CodeLanguage.fromFileName(renamed.name)
+                                )
+                            } else tab
+                        }
+                    )
+                }
+                refreshDiagnostics()
+            }.onFailure { err ->
+                showNotification(err.message ?: "Rename failed", isError = true)
+            }
+        }
+    }
+
+    fun deleteEntry(node: FileNode) {
+        val project = _uiState.value.activeProject ?: return
+        viewModelScope.launch {
+            fileRepo.deleteEntry(node.absolutePath).onSuccess {
+                val updatedTree = fileRepo.loadFileTree(project.rootPath)
+                _uiState.update { state ->
+                    val remainingTabs = state.openTabs.filterNot {
+                        it.filePath == node.absolutePath || it.filePath.startsWith(node.absolutePath + File.separator)
+                    }
+                    state.copy(
+                        fileTree = updatedTree,
+                        openTabs = remainingTabs,
+                        activeTabIndex = if (remainingTabs.isEmpty()) -1 else state.activeTabIndex.coerceIn(0, remainingTabs.lastIndex)
+                    )
+                }
+                refreshDiagnostics()
+            }.onFailure { err ->
+                showNotification(err.message ?: "Delete failed", isError = true)
+            }
+        }
+    }
+
+    fun toggleFindReplaceBar(show: Boolean? = null) {
+        _uiState.update { it.copy(showFindReplaceBar = show ?: !it.showFindReplaceBar) }
+    }
+
+    fun updateFindQuery(query: String) {
+        _uiState.update { it.copy(findQuery = query) }
+    }
+
+    fun updateReplaceQuery(query: String) {
+        _uiState.update { it.copy(replaceQuery = query) }
+    }
+
+    fun replaceNextInFile() {
+        val tab = _uiState.value.activeTab ?: return
+        val query = _uiState.value.findQuery
+        if (query.isEmpty()) return
+        val idx = tab.content.indexOf(query, ignoreCase = false)
+        if (idx >= 0) {
+            val replaced = tab.content.replaceFirst(query, _uiState.value.replaceQuery)
+            onEditorContentChanged(replaced, idx + _uiState.value.replaceQuery.length)
+        } else {
+            showNotification(
+                if (settings.value.appLanguage == AppLanguage.RO) "Textul nu a fost găsit."
+                else "Match not found."
+            )
+        }
+    }
+
+    fun replaceAllInFile() {
+        val tab = _uiState.value.activeTab ?: return
+        val query = _uiState.value.findQuery
+        if (query.isEmpty()) return
+        val count = tab.content.windowed(query.length).count { it == query }
+        if (count > 0) {
+            val replaced = tab.content.replace(query, _uiState.value.replaceQuery)
+            onEditorContentChanged(replaced, tab.selectionOffset.coerceAtMost(replaced.length))
+            showNotification(
+                if (settings.value.appLanguage == AppLanguage.RO) "$count apariții înlocuite."
+                else "Replaced $count occurrences."
+            )
+        }
+    }
+
+    fun setProjectSearchModalVisible(visible: Boolean) {
+        _uiState.update { it.copy(showProjectSearchModal = visible) }
+    }
+
+    fun searchInProject(query: String) {
+        _uiState.update { it.copy(projectSearchQuery = query) }
+        val projectRoot = _uiState.value.activeProject?.rootPath ?: return
+        viewModelScope.launch {
+            val matches = fileRepo.searchInProject(projectRoot, query)
+            _uiState.update { it.copy(projectSearchResults = matches) }
+        }
+    }
+
+    fun runActiveFile() {
+        val tab = _uiState.value.activeTab
+        if (tab == null) {
+            showNotification(
+                if (settings.value.appLanguage == AppLanguage.RO) "Deschide un fișier înainte de Run."
+                else "Open a file before running.",
+                isError = true
+            )
+            return
+        }
+        saveActiveFileNow()
+
+        when (val result = RuntimeEngineRegistry.evaluateRunRequest(
+            fileName = tab.fileName,
+            relativePath = tab.relativePath,
+            absolutePath = tab.filePath,
+            language = tab.language,
+            settings = settings.value
+        )) {
+            is RuntimeExecutionResult.OpenWebPreview -> {
+                openWebPreview(entryFilePath = result.entryFilePath)
+                appendTerminalEntries(
+                    TerminalEntry(text = "preview ${tab.relativePath}", type = TerminalEntryType.COMMAND),
+                    TerminalEntry(
+                        text = if (settings.value.appLanguage == AppLanguage.RO)
+                            "Previzualizare grafică HTML/CSS/JS deschisă în panoul WebView izolat."
+                        else
+                            "Opened HTML/CSS/JS graphical preview in isolated WebView modal.",
+                        type = TerminalEntryType.INFO
+                    ),
+                    TerminalEntry(text = "exit code 0", type = TerminalEntryType.EXIT_CODE, exitCode = 0)
+                )
+            }
+            is RuntimeExecutionResult.RuntimeUnavailable -> {
+                val msg = if (settings.value.appLanguage == AppLanguage.RO) result.messageRo else result.messageEn
+                _uiState.update { it.copy(isTerminalVisible = true) }
+                appendTerminalEntries(
+                    TerminalEntry(text = result.commandText, type = TerminalEntryType.COMMAND),
+                    TerminalEntry(
+                        text = msg,
+                        type = if (result.exitCode == 0) TerminalEntryType.INFO else TerminalEntryType.ERROR
+                    ),
+                    TerminalEntry(
+                        text = "exit code ${result.exitCode}",
+                        type = TerminalEntryType.EXIT_CODE,
+                        exitCode = result.exitCode
+                    )
+                )
+            }
+            is RuntimeExecutionResult.Executed -> {
+                _uiState.update { it.copy(isTerminalVisible = true) }
+                appendTerminalEntries(
+                    TerminalEntry(text = "run ${tab.relativePath}", type = TerminalEntryType.COMMAND),
+                    TerminalEntry(text = result.stdout, type = TerminalEntryType.OUTPUT),
+                    TerminalEntry(text = "exit code ${result.exitCode}", type = TerminalEntryType.EXIT_CODE, exitCode = result.exitCode)
+                )
+            }
+        }
+    }
+
+    fun prepareDebugSession() {
+        val tab = _uiState.value.activeTab
+        val lang = settings.value.appLanguage
+        val bpLine = tab?.breakpoints?.minOrNull() ?: tab?.cursorLine ?: 1
+        _uiState.update {
+            it.copy(
+                debuggerState = DebuggerState(
+                    isSessionPrepared = true,
+                    statusLabelRo = "Interfață pregătită (fără runtime nativ conectat)",
+                    statusLabelEn = "UI prepared (no native runtime attached)",
+                    activeFile = tab?.relativePath ?: "—",
+                    currentLine = bpLine,
+                    variables = listOf(
+                        DebugVariable("file", "String", tab?.fileName ?: "none"),
+                        DebugVariable("language", "CodeLanguage", tab?.language?.displayName ?: "none"),
+                        DebugVariable("sandboxIsolated", "Boolean", settings.value.sandboxIsolationEnabled.toString())
+                    )
+                )
+            )
+        }
+        appendTerminalEntries(
+            TerminalEntry(text = "debug --inspect ${tab?.relativePath ?: ""}", type = TerminalEntryType.COMMAND),
+            TerminalEntry(
+                text = if (lang == AppLanguage.RO)
+                    "Debuggerul QODEX v1 este în modul pregătit: breakpoint-urile și inspecția de variabile sunt configurabile vizual, fără execuție pas-cu-pas nativă până la instalarea runtime-ului."
+                else
+                    "QODEX v1 debugger is in prepared mode: breakpoints and variable panels are ready, awaiting native runtime integration.",
+                type = TerminalEntryType.INFO
+            ),
+            TerminalEntry(text = "exit code 0", type = TerminalEntryType.EXIT_CODE, exitCode = 0)
+        )
+    }
+
+    fun triggerDebuggerStep(actionName: String) {
+        val current = _uiState.value.debuggerState
+        val nextLine = (current.currentLine ?: 1) + 1
+        _uiState.update {
+            it.copy(
+                debuggerState = current.copy(
+                    isSessionPrepared = actionName != "Stop",
+                    currentLine = if (actionName == "Stop") null else nextLine,
+                    statusLabelRo = if (actionName == "Stop") "Oprit (mod pregătit v1)" else "$actionName (demonstrativ — necesită runtime)",
+                    statusLabelEn = if (actionName == "Stop") "Stopped (v1 prepared mode)" else "$actionName (demonstrative — requires runtime)"
+                )
+            )
+        }
+    }
+
+    fun openWebPreview(entryFilePath: String? = null) {
+        val projectRoot = _uiState.value.activeProject?.rootPath ?: return
+        val allFiles = fileRepo.getAllProjectFiles(projectRoot)
+
+        val targetHtmlFile = entryFilePath
+            ?.let { File(it) }
+            ?.takeIf { it.exists() && CodeLanguage.fromFileName(it.name) == CodeLanguage.HTML }
+            ?: allFiles.firstOrNull { CodeLanguage.fromFileName(it.name) == CodeLanguage.HTML }
+
+        val activeTab = _uiState.value.activeTab
+        val cssContent = if (activeTab?.language == CodeLanguage.CSS) {
+            activeTab.content
+        } else {
+            allFiles.firstOrNull { CodeLanguage.fromFileName(it.name) == CodeLanguage.CSS }
+                ?.let { runCatching { it.readText() }.getOrNull() } ?: ""
+        }
+
+        val jsContent = if (activeTab?.language == CodeLanguage.JAVASCRIPT) {
+            activeTab.content
+        } else {
+            allFiles.firstOrNull { CodeLanguage.fromFileName(it.name) == CodeLanguage.JAVASCRIPT }
+                ?.let { runCatching { it.readText() }.getOrNull() } ?: ""
+        }
+
+        val htmlBody = when {
+            activeTab?.language == CodeLanguage.HTML -> activeTab.content
+            targetHtmlFile != null -> runCatching { targetHtmlFile.readText() }.getOrDefault("")
+            else -> """
+                <!DOCTYPE html>
+                <html><head><style>$cssContent</style></head>
+                <body style="background:#0b1220;color:#e2e8f0;font-family:sans-serif;padding:20px;">
+                  <h2>QODEX Preview</h2>
+                  <div id="output"></div>
+                  <script>$jsContent</script>
+                </body></html>
+            """.trimIndent()
+        }
+
+        // Inline sibling CSS/JS references if using default or open tab edits
+        val finalHtml = if (htmlBody.contains("</head>", ignoreCase = true) && cssContent.isNotEmpty() && activeTab?.language == CodeLanguage.CSS) {
+            htmlBody.replace("</head>", "<style>$cssContent</style></head>", ignoreCase = true)
+        } else htmlBody
+
+        val finalWithJs = if (finalHtml.contains("</body>", ignoreCase = true) && jsContent.isNotEmpty() && activeTab?.language == CodeLanguage.JAVASCRIPT) {
+            finalHtml.replace("</body>", "<script>$jsContent</script></body>", ignoreCase = true)
+        } else finalHtml
+
+        val baseUrl = targetHtmlFile?.parentFile?.toURI()?.toString()
+            ?: File(projectRoot).toURI().toString()
+
+        _uiState.update {
+            it.copy(
+                webConsoleLogs = emptyList(),
+                webPreviewPayload = WebPreviewPayload(
+                    title = targetHtmlFile?.name ?: "index.html",
+                    htmlContent = finalWithJs,
+                    baseUrl = baseUrl
+                )
+            )
+        }
+    }
+
+    fun closeWebPreview() {
+        _uiState.update { it.copy(webPreviewPayload = null) }
+    }
+
+    fun appendWebConsoleLog(message: String) {
+        _uiState.update { state ->
+            state.copy(webConsoleLogs = (state.webConsoleLogs + message).takeLast(40))
+        }
+    }
+
+    fun toggleTerminalVisibility() {
+        _uiState.update { it.copy(isTerminalVisible = !it.isTerminalVisible) }
+    }
+
+    fun clearTerminal() {
+        _uiState.update { it.copy(terminalEntries = emptyList()) }
+    }
+
+    fun submitTerminalCommand(rawCommand: String) {
+        val cmd = rawCommand.trim()
+        if (cmd.isEmpty()) return
+
+        if (cmd == "clear") {
+            clearTerminal()
+            return
+        }
+
+        val project = _uiState.value.activeProject
+        val parts = cmd.split(Regex("\\s+"))
+        val head = parts.first().lowercase()
+        val entries = mutableListOf(TerminalEntry(text = cmd, type = TerminalEntryType.COMMAND))
+        var exitCode = 0
+
+        when (head) {
+            "help" -> {
+                entries.add(
+                    TerminalEntry(
+                        text = "Built-in offline commands: help, pwd, ls, cat <file>, status, run, clear",
+                        type = TerminalEntryType.INFO
+                    )
+                )
+            }
+            "pwd" -> {
+                entries.add(
+                    TerminalEntry(
+                        text = project?.rootPath ?: "/qodex/workspace",
+                        type = TerminalEntryType.OUTPUT
+                    )
+                )
+            }
+            "ls" -> {
+                val files = project?.let { fileRepo.getAllProjectFiles(it.rootPath) } ?: emptyList()
+                val listText = if (files.isEmpty()) "(empty)" else files.joinToString("\n") {
+                    it.relativeTo(File(project!!.rootPath)).path.replace('\\', '/')
+                }
+                entries.add(TerminalEntry(text = listText, type = TerminalEntryType.OUTPUT))
+            }
+            "cat" -> {
+                val rel = parts.getOrNull(1)
+                if (rel == null || project == null) {
+                    entries.add(TerminalEntry(text = "Usage: cat <relative-path>", type = TerminalEntryType.ERROR))
+                    exitCode = 1
+                } else {
+                    val file = File(project.rootPath, rel)
+                    if (file.exists() && file.isFile) {
+                        entries.add(TerminalEntry(text = file.readText().take(2000), type = TerminalEntryType.OUTPUT))
+                    } else {
+                        entries.add(TerminalEntry(text = "cat: $rel: No such file", type = TerminalEntryType.ERROR))
+                        exitCode = 1
+                    }
+                }
+            }
+            "status" -> {
+                val errCount = _uiState.value.diagnostics.count { it.severity == IssueSeverity.ERROR }
+                val warnCount = _uiState.value.diagnostics.count { it.severity == IssueSeverity.WARNING }
+                entries.add(
+                    TerminalEntry(
+                        text = "Project: ${project?.name ?: "none"} | Open tabs: ${_uiState.value.openTabs.size} | Errors: $errCount | Warnings: $warnCount | Offline: true",
+                        type = TerminalEntryType.INFO
+                    )
+                )
+            }
+            "run" -> {
+                runActiveFile()
+                return
+            }
+            else -> {
+                entries.add(
+                    TerminalEntry(
+                        text = "qodex-sh: '$head' runtime is not installed in v1. Type 'help' for available commands.",
+                        type = TerminalEntryType.ERROR
+                    )
+                )
+                exitCode = 127
+            }
+        }
+
+        entries.add(TerminalEntry(text = "exit code $exitCode", type = TerminalEntryType.EXIT_CODE, exitCode = exitCode))
+        appendTerminalEntries(*entries.toTypedArray())
+    }
+
+    private fun appendTerminalEntries(vararg newEntries: TerminalEntry) {
+        _uiState.update { state ->
+            val maxItems = if (settings.value.saveTerminalHistory) 200 else 60
+            state.copy(terminalEntries = (state.terminalEntries + newEntries).takeLast(maxItems))
+        }
+    }
+
+    fun setDeveloperProfilesModalVisible(visible: Boolean) {
+        _uiState.update { it.copy(showDeveloperProfilesModal = visible) }
+    }
+
+    fun exportProjectZip(destinationUri: Uri) {
+        val project = _uiState.value.activeProject ?: return
+        viewModelScope.launch {
+            flushAllUnsavedTabs()
+            zipManager.exportProjectAsZip(project.rootPath, destinationUri)
+                .onSuccess { count ->
+                    showNotification(
+                        if (settings.value.appLanguage == AppLanguage.RO) "Arhivă ZIP exportată ($count fișiere)."
+                        else "Exported ZIP archive ($count files)."
+                    )
+                }
+                .onFailure { err ->
+                    showNotification(err.message ?: "ZIP export failed", isError = true)
+                }
+        }
+    }
+
+    fun exportActiveFile(destinationUri: Uri) {
+        val tab = _uiState.value.activeTab ?: return
+        viewModelScope.launch {
+            fileRepo.writeFile(tab.filePath, tab.content)
+            zipManager.exportSingleFile(tab.filePath, destinationUri)
+                .onSuccess {
+                    showNotification(
+                        if (settings.value.appLanguage == AppLanguage.RO) "Fișier exportat: ${tab.fileName}"
+                        else "Exported file: ${tab.fileName}"
+                    )
+                }
+                .onFailure { err ->
+                    showNotification(err.message ?: "Export failed", isError = true)
+                }
+        }
+    }
+
+    fun importZipProject(sourceUri: Uri, projectName: String) {
+        viewModelScope.launch {
+            zipManager.importZipAsProject(sourceUri, projectName)
+                .onSuccess { imported ->
+                    val list = fileRepo.listProjects()
+                    _uiState.update { it.copy(projects = list) }
+                    loadProjectWorkspace(imported, openDefaultDemoTabs = true)
+                    showNotification(
+                        if (settings.value.appLanguage == AppLanguage.RO) "Proiect importat: ${imported.name}"
+                        else "Imported project: ${imported.name}"
+                    )
+                }
+                .onFailure { err ->
+                    showNotification(err.message ?: "ZIP import failed", isError = true)
+                }
+        }
+    }
+
+    fun updateTheme(themeId: IdeThemeId): Boolean {
+        if (themeId.isPremium) {
+            // Locked in v1 per requirements
+            return false
+        }
+        viewModelScope.launch {
+            settingsRepo.updateSettings { it.copy(themeId = themeId) }
+        }
+        return true
+    }
+
+    fun updateAppLanguage(language: AppLanguage) {
+        viewModelScope.launch {
+            settingsRepo.updateSettings { it.copy(appLanguage = language) }
+        }
+    }
+
+    fun updateSettings(transform: (IdeSettings) -> IdeSettings) {
+        viewModelScope.launch {
+            settingsRepo.updateSettings(transform)
+        }
+    }
+
+    fun dismissNotification() {
+        _uiState.update { it.copy(notification = null) }
+    }
+
+    private fun showNotification(message: String, isError: Boolean = false) {
+        notificationJob?.cancel()
+        _uiState.update { it.copy(notification = NotificationBanner(message, isError)) }
+        notificationJob = viewModelScope.launch {
+            delay(3500L)
+            _uiState.update { it.copy(notification = null) }
+        }
+    }
+
+    private fun refreshDiagnostics() {
+        val project = _uiState.value.activeProject ?: return
+        val openMap = _uiState.value.openTabs.associateBy { it.filePath }
+        viewModelScope.launch {
+            val allFiles = fileRepo.getAllProjectFiles(project.rootPath)
+            val collected = mutableListOf<DiagnosticIssue>()
+            allFiles.take(40).forEach { file ->
+                val openTab = openMap[file.absolutePath]
+                val content = openTab?.content ?: runCatching { file.readText() }.getOrDefault("")
+                val rel = file.relativeTo(File(project.rootPath)).path.replace('\\', '/')
+                val lang = CodeLanguage.fromFileName(file.name)
+                collected.addAll(StaticCodeAnalyzer.analyze(file.name, rel, content, lang))
+            }
+            _uiState.update { it.copy(diagnostics = collected) }
+        }
+    }
+
+    private fun refreshCompletions() {
+        val tab = _uiState.value.activeTab
+        if (tab == null || !settings.value.codeCompletionEnabled) {
+            _uiState.update { it.copy(completions = emptyList()) }
+            return
+        }
+        val suggestions = CodeCompletionEngine.suggest(tab.content, tab.selectionOffset, tab.language)
+        _uiState.update { it.copy(completions = suggestions) }
+    }
+
+    private fun computeLineCol(text: String, offset: Int): Pair<Int, Int> {
+        val safe = offset.coerceIn(0, text.length)
+        val prefix = text.substring(0, safe)
+        val line = prefix.count { it == '\n' } + 1
+        val lastNewline = prefix.lastIndexOf('\n')
+        val col = if (lastNewline < 0) safe + 1 else safe - lastNewline
+        return line to col
+    }
+}
