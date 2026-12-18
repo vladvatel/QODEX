@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -68,6 +69,8 @@ fun RetractableTerminalPanel(
     projectName: String,
     entries: List<TerminalEntry>,
     settings: IdeSettings,
+    isExecuting: Boolean = false,
+    onStopExecution: () -> Unit = {},
     onToggleVisibility: () -> Unit,
     onClear: () -> Unit,
     onSubmitCommand: (String) -> Unit
@@ -116,13 +119,26 @@ fun RetractableTerminalPanel(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "${strings.terminalTitle} — $projectName",
+                    text = if (isExecuting) "${strings.terminalTitle} — $projectName (Running...)" else "${strings.terminalTitle} — $projectName",
                     style = MaterialTheme.typography.labelLarge,
                     color = palette.terminalCommand,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (isExecuting) {
+                    IconButton(
+                        onClick = onStopExecution,
+                        modifier = Modifier.testTag("stop_execution_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Stop,
+                            contentDescription = strings.stopExecution,
+                            tint = palette.terminalError,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
                 IconButton(
                     onClick = onClear,
                     modifier = Modifier.testTag("clear_terminal_button")

@@ -6,8 +6,8 @@ import com.example.qodex.data.ProjectFileRepository
 import com.example.qodex.engine.CodeCompletionEngine
 import com.example.qodex.engine.CodeFormatter
 import com.example.qodex.engine.RuntimeEngineRegistry
-import com.example.qodex.engine.RuntimeExecutionResult
 import com.example.qodex.engine.StaticCodeAnalyzer
+import com.example.qodex.engine.runtime.RuntimeExecutionResult
 import com.example.qodex.model.CodeLanguage
 import com.example.qodex.model.DefaultIdePresets
 import com.example.qodex.model.IdeSettings
@@ -79,7 +79,7 @@ class QodexCoreTest {
             language = CodeLanguage.PYTHON,
             settings = IdeSettings()
         )
-        assertTrue(pyResult is RuntimeExecutionResult.RuntimeUnavailable)
+        assertTrue(pyResult is RuntimeExecutionResult.NativeSetupRequired)
     }
 
     @Test
@@ -91,7 +91,7 @@ class QodexCoreTest {
         assertTrue(IdeThemeId.PREMIUM_YELLOW.isPremium)
         assertTrue(IdeThemeId.PREMIUM_NEON.isPremium)
         assertEquals("Premium Neon", IdeThemeId.PREMIUM_NEON.displayName)
-        assertEquals(10, RuntimeEngineRegistry.catalog.size)
+        assertEquals(12, RuntimeEngineRegistry.catalog.size)
         assertEquals("15,99 RON", PremiumPricingCatalog.MONTHLY_PRICE)
         assertEquals("124,99 RON", PremiumPricingCatalog.ANNUAL_PRICE)
         assertEquals("649,99 RON", PremiumPricingCatalog.LIFETIME_PRICE)

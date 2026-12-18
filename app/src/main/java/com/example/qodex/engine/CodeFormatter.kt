@@ -12,6 +12,7 @@ object CodeFormatter {
             CodeLanguage.KOTLIN,
             CodeLanguage.JAVA,
             CodeLanguage.JAVASCRIPT,
+            CodeLanguage.TYPESCRIPT,
             CodeLanguage.C,
             CodeLanguage.CPP,
             CodeLanguage.RUST,

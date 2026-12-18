@@ -45,6 +45,13 @@ object CodeCompletionEngine {
                 CompletionSuggestion("document.getElementById", "document.getElementById(\"\")", "api"),
                 CompletionSuggestion("requestAnimationFrame", "requestAnimationFrame()", "api")
             )
+            CodeLanguage.TYPESCRIPT -> listOf(
+                CompletionSuggestion("interface", "interface Props {\n  id: string;\n}", "kw"),
+                CompletionSuggestion("type", "type Result<T> = { ok: true; value: T } | { ok: false; error: string };", "kw"),
+                CompletionSuggestion("const", "const value: string = \"\";", "kw"),
+                CompletionSuggestion("function", "function run(input: string): void {\n  \n}", "kw"),
+                CompletionSuggestion("console.log", "console.log()", "fn")
+            )
             CodeLanguage.HTML -> listOf(
                 CompletionSuggestion("<div>", "<div></div>", "tag"),
                 CompletionSuggestion("<canvas>", "<canvas id=\"stage\" width=\"300\" height=\"160\"></canvas>", "tag"),

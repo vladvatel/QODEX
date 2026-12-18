@@ -540,7 +540,11 @@ fun OpenFileTabStrip(
                 CodeLanguage.HTML -> Color(0xFFF97316)
                 CodeLanguage.CSS -> Color(0xFF60A5FA)
                 CodeLanguage.JAVASCRIPT -> Color(0xFFFDE047)
+                CodeLanguage.TYPESCRIPT -> Color(0xFF3B82F6)
                 CodeLanguage.KOTLIN -> Color(0xFFA855F7)
+                CodeLanguage.JAVA -> Color(0xFFFB923C)
+                CodeLanguage.C, CodeLanguage.CPP -> Color(0xFF94A3B8)
+                CodeLanguage.PHP -> Color(0xFF818CF8)
                 else -> palette.accent
             }
 

@@ -49,9 +49,15 @@ object SyntaxHighlighter {
         "for", "while", "switch", "case", "break", "include", "define", "nullptr", "true", "false"
     )
 
+    private val typescriptOnlyKeywords = setOf(
+        "interface", "type", "enum", "implements", "declare", "namespace", "readonly",
+        "keyof", "infer", "as", "satisfies", "unknown", "never", "any", "public", "private", "protected"
+    )
+
     private val builtinTypes = setOf(
         "str", "int", "float", "bool", "list", "dict", "String", "Int", "Boolean",
-        "List", "Map", "Unit", "Any", "Array", "document", "window", "console", "canvas", "ctx"
+        "List", "Map", "Unit", "Any", "Array", "Promise", "Record", "number", "string",
+        "boolean", "void", "document", "window", "console", "canvas", "ctx"
     )
 
     private val commentRegexHash = Regex("#[^\\n]*")
@@ -110,6 +116,7 @@ object SyntaxHighlighter {
                 CodeLanguage.KOTLIN, CodeLanguage.JAVA -> kotlinJavaKeywords
                 CodeLanguage.C, CodeLanguage.CPP -> cCppKeywords
                 CodeLanguage.JAVASCRIPT, CodeLanguage.RUST, CodeLanguage.PHP -> jsPhpRustKeywords
+                CodeLanguage.TYPESCRIPT -> jsPhpRustKeywords + typescriptOnlyKeywords
                 CodeLanguage.JSON -> setOf("true", "false", "null")
                 else -> emptySet()
             }

@@ -11,6 +11,7 @@ enum class CodeLanguage(
     KOTLIN("Kotlin", listOf("kt", "kts")),
     JAVA("Java", listOf("java")),
     JAVASCRIPT("JavaScript", listOf("js", "mjs")),
+    TYPESCRIPT("TypeScript", listOf("ts", "tsx")),
     C("C", listOf("c", "h")),
     CPP("C++", listOf("cpp", "cc", "hpp")),
     RUST("Rust", listOf("rs")),
@@ -190,7 +191,7 @@ data class IdeSettings(
     val sandboxRestrictNetwork: Boolean = true
 )
 
-enum class RuntimeInstallStatus { NOT_INSTALLED, INTEGRATION_READY }
+enum class RuntimeInstallStatus { ACTIVE, INTEGRATION_READY, NOT_INSTALLED }
 
 data class LanguageRuntimeSpec(
     val id: String,
@@ -200,7 +201,11 @@ data class LanguageRuntimeSpec(
     val runtimeVersion: String?,
     val status: RuntimeInstallStatus,
     val plannedEngineName: String,
-    val supportsDebugInFuture: Boolean = true
+    val supportsDebugInFuture: Boolean = true,
+    val androidStrategyRo: String = "",
+    val androidStrategyEn: String = "",
+    val pendingNativeStepsRo: List<String> = emptyList(),
+    val pendingNativeStepsEn: List<String> = emptyList()
 )
 
 data class DebugVariable(

@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.qodex.engine.runtime.RuntimeAvailabilityProbe
 import com.example.qodex.model.AppLanguage
 import com.example.qodex.model.LanguageRuntimeSpec
 import com.example.qodex.model.LocalQodexStrings
@@ -54,11 +55,13 @@ import com.example.ui.theme.LocalEditorPalette
 @Composable
 fun LanguagesScreen(
     languages: List<LanguageRuntimeSpec>,
+    probes: Map<String, RuntimeAvailabilityProbe> = emptyMap(),
     appLanguage: AppLanguage,
     onBack: () -> Unit
 ) {
     val palette = LocalEditorPalette.current
     val strings = LocalQodexStrings.current
+    val isRo = appLanguage == AppLanguage.RO
     var selectedSpec by remember { mutableStateOf<LanguageRuntimeSpec?>(null) }
 
     Scaffold(
@@ -107,11 +110,19 @@ fun LanguagesScreen(
                 }
 
                 items(languages, key = { it.id }) { spec ->
-                    val desc = if (appLanguage == AppLanguage.RO) spec.shortDescriptionRo else spec.shortDescriptionEn
-                    val statusLabel = when (spec.status) {
-                        RuntimeInstallStatus.INTEGRATION_READY ->
-                            if (spec.id == "javascript") strings.statusWebViewReady else strings.statusNotInstalled
-                        RuntimeInstallStatus.NOT_INSTALLED -> strings.statusNotInstalled
+                    val probe = probes[spec.id]
+                    val effectiveStatus = probe?.status ?: spec.status
+                    val desc = if (isRo) spec.shortDescriptionRo else spec.shortDescriptionEn
+                    val statusLabel = when {
+                        probe != null -> if (isRo) probe.detailRo else probe.detailEn
+                        effectiveStatus == RuntimeInstallStatus.ACTIVE -> strings.statusActiveLocal
+                        effectiveStatus == RuntimeInstallStatus.INTEGRATION_READY && spec.id == "javascript" -> strings.statusWebViewReady
+                        else -> strings.statusNotInstalled
+                    }
+                    val statusColor = when (effectiveStatus) {
+                        RuntimeInstallStatus.ACTIVE -> palette.stringColor
+                        RuntimeInstallStatus.INTEGRATION_READY -> palette.accent
+                        RuntimeInstallStatus.NOT_INSTALLED -> palette.warningColor
                     }
 
                     Column(
@@ -157,7 +168,7 @@ fun LanguagesScreen(
                         Text(
                             text = "${strings.installStatusLabel}: $statusLabel",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (spec.id == "javascript") palette.stringColor else palette.warningColor
+                            color = statusColor
                         )
 
                         Row(
@@ -177,13 +188,17 @@ fun LanguagesScreen(
     }
 
     selectedSpec?.let { spec ->
+        val probe = probes[spec.id]
+        val strategy = if (isRo) spec.androidStrategyRo else spec.androidStrategyEn
+        val steps = if (isRo) spec.pendingNativeStepsRo else spec.pendingNativeStepsEn
+
         AlertDialog(
             onDismissRequest = { selectedSpec = null },
             title = { Text("${spec.name} — Runtime") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = if (appLanguage == AppLanguage.RO) spec.shortDescriptionRo else spec.shortDescriptionEn,
+                        text = if (isRo) spec.shortDescriptionRo else spec.shortDescriptionEn,
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
@@ -194,11 +209,38 @@ fun LanguagesScreen(
                         text = "Engine Bridge: ${spec.plannedEngineName}",
                         style = MaterialTheme.typography.labelMedium
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = strings.runtimeIntegrationNotice,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    if (strategy.isNotEmpty()) {
+                        Text(
+                            text = strategy,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    if (probe != null && probe.missingComponents.isNotEmpty()) {
+                        Text(
+                            text = (if (isRo) "Componente lipsă: " else "Missing components: ") +
+                                probe.missingComponents.joinToString(", "),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.warningColor
+                        )
+                    }
+                    if (steps.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (isRo) "Pași rămași în Android Studio / NDK:" else "Remaining Android Studio / NDK steps:",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        steps.forEachIndexed { idx, step ->
+                            Text(
+                                text = "${idx + 1}. $step",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = strings.runtimeIntegrationNotice,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             },
             confirmButton = {

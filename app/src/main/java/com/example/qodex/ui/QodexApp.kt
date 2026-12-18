@@ -207,6 +207,8 @@ fun QodexApp(
                                 projectName = uiState.activeProject?.name ?: "QODEX",
                                 entries = uiState.terminalEntries,
                                 settings = settings,
+                                isExecuting = uiState.isExecuting,
+                                onStopExecution = viewModel::stopExecution,
                                 onToggleVisibility = viewModel::toggleTerminalVisibility,
                                 onClear = viewModel::clearTerminal,
                                 onSubmitCommand = viewModel::submitTerminalCommand
@@ -247,6 +249,7 @@ fun QodexApp(
                 composable(QodexRoutes.ROUTE_LANGUAGES) {
                     LanguagesScreen(
                         languages = uiState.languages,
+                        probes = uiState.languageProbes,
                         appLanguage = settings.appLanguage,
                         onBack = { navController.popBackStack() }
                     )

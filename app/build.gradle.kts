@@ -63,6 +63,18 @@ android {
     compose = true
     buildConfig = true
   }
+  // [TODO-ANDROID-STUDIO] Uncomment to compile C/C++/Python/PHP JNI bridge with Android NDK + CMake:
+  // externalNativeBuild {
+  //   cmake {
+  //     path = file("src/main/cpp/CMakeLists.txt")
+  //     version = "3.22.1"
+  //   }
+  // }
+  // packaging {
+  //   jniLibs {
+  //     useLegacyPackaging = true // Extracts bundled ARM64 toolchains into nativeLibraryDir
+  //   }
+  // }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
     includeInApk = false
@@ -99,10 +111,14 @@ dependencies {
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.datastore.preferences)
+  implementation(libs.androidx.javascriptengine)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.androidx.navigation.compose)
+  // [TODO-ANDROID-STUDIO] Language compiler/interpreter integrations (enable with NDK/APK size budget):
+  // implementation(libs.ecj) // Java offline compiler (Eclipse JDT)
+  // Chaquopy Python plugin & C/C++/PHP prebuilt ARM64 .so libs go in app/src/main/jniLibs/<abi>/
   // implementation(libs.androidx.room.ktx)
   // implementation(libs.androidx.room.runtime)
   // implementation(libs.coil.compose)

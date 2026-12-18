@@ -12,8 +12,11 @@ import com.example.qodex.engine.CodeCompletionEngine
 import com.example.qodex.engine.CodeFormatter
 import com.example.qodex.engine.CompletionSuggestion
 import com.example.qodex.engine.RuntimeEngineRegistry
-import com.example.qodex.engine.RuntimeExecutionResult
 import com.example.qodex.engine.StaticCodeAnalyzer
+import com.example.qodex.engine.runtime.ExecutionCoordinator
+import com.example.qodex.engine.runtime.ExecutionRequest
+import com.example.qodex.engine.runtime.RuntimeAvailabilityProbe
+import com.example.qodex.engine.runtime.RuntimeExecutionResult
 import com.example.qodex.model.AppLanguage
 import com.example.qodex.model.CodeLanguage
 import com.example.qodex.model.DebugVariable
@@ -73,6 +76,8 @@ data class QodexUiState(
     val webConsoleLogs: List<String> = emptyList(),
     val debuggerState: DebuggerState = DebuggerState(),
     val languages: List<LanguageRuntimeSpec> = RuntimeEngineRegistry.catalog,
+    val languageProbes: Map<String, RuntimeAvailabilityProbe> = emptyMap(),
+    val isExecuting: Boolean = false,
     val notification: NotificationBanner? = null
 ) {
     val activeTab: EditorTab?
@@ -84,6 +89,7 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsRepo = SettingsRepository(application)
     private val fileRepo = ProjectFileRepository(application)
     private val zipManager = ZipProjectManager(application, fileRepo)
+    private val executionCoordinator = ExecutionCoordinator(application)
 
     val settings: StateFlow<IdeSettings> = settingsRepo.settingsFlow.stateIn(
         scope = viewModelScope,
@@ -96,9 +102,21 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
 
     private var autoSaveJob: Job? = null
     private var notificationJob: Job? = null
+    private var executionJob: Job? = null
 
     init {
         bootstrapWorkspace()
+        refreshLanguageProbes()
+    }
+
+    fun refreshLanguageProbes() {
+        val probed = RuntimeEngineRegistry.probeCatalog(getApplication())
+        _uiState.update {
+            it.copy(
+                languages = probed.map { pair -> pair.first },
+                languageProbes = probed.associate { pair -> pair.first.id to pair.second }
+            )
+        }
     }
 
     private fun bootstrapWorkspace() {
@@ -575,7 +593,7 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun runActiveFile() {
+    fun runActiveFile(cliArgs: List<String> = emptyList()) {
         val tab = _uiState.value.activeTab
         if (tab == null) {
             showNotification(
@@ -586,53 +604,138 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         saveActiveFileNow()
+        executionJob?.cancel()
 
-        when (val result = RuntimeEngineRegistry.evaluateRunRequest(
+        val projectId = _uiState.value.activeProject?.id ?: "default"
+        val isRo = settings.value.appLanguage == AppLanguage.RO
+        val request = ExecutionRequest(
+            projectId = projectId,
             fileName = tab.fileName,
             relativePath = tab.relativePath,
             absolutePath = tab.filePath,
+            sourceCode = tab.content,
             language = tab.language,
+            cliArgs = cliArgs,
             settings = settings.value
-        )) {
-            is RuntimeExecutionResult.OpenWebPreview -> {
-                openWebPreview(entryFilePath = result.entryFilePath)
-                appendTerminalEntries(
-                    TerminalEntry(text = "preview ${tab.relativePath}", type = TerminalEntryType.COMMAND),
-                    TerminalEntry(
-                        text = if (settings.value.appLanguage == AppLanguage.RO)
-                            "Previzualizare grafică HTML/CSS/JS deschisă în panoul WebView izolat."
-                        else
-                            "Opened HTML/CSS/JS graphical preview in isolated WebView modal.",
-                        type = TerminalEntryType.INFO
-                    ),
-                    TerminalEntry(text = "exit code 0", type = TerminalEntryType.EXIT_CODE, exitCode = 0)
-                )
-            }
-            is RuntimeExecutionResult.RuntimeUnavailable -> {
-                val msg = if (settings.value.appLanguage == AppLanguage.RO) result.messageRo else result.messageEn
-                _uiState.update { it.copy(isTerminalVisible = true) }
-                appendTerminalEntries(
-                    TerminalEntry(text = result.commandText, type = TerminalEntryType.COMMAND),
-                    TerminalEntry(
-                        text = msg,
-                        type = if (result.exitCode == 0) TerminalEntryType.INFO else TerminalEntryType.ERROR
-                    ),
-                    TerminalEntry(
-                        text = "exit code ${result.exitCode}",
-                        type = TerminalEntryType.EXIT_CODE,
-                        exitCode = result.exitCode
-                    )
-                )
-            }
-            is RuntimeExecutionResult.Executed -> {
-                _uiState.update { it.copy(isTerminalVisible = true) }
-                appendTerminalEntries(
-                    TerminalEntry(text = "run ${tab.relativePath}", type = TerminalEntryType.COMMAND),
-                    TerminalEntry(text = result.stdout, type = TerminalEntryType.OUTPUT),
-                    TerminalEntry(text = "exit code ${result.exitCode}", type = TerminalEntryType.EXIT_CODE, exitCode = result.exitCode)
-                )
+        )
+
+        executionJob = viewModelScope.launch {
+            _uiState.update { it.copy(isExecuting = true) }
+            try {
+                when (val result = executionCoordinator.execute(request)) {
+                    is RuntimeExecutionResult.OpenWebPreview -> {
+                        openWebPreview(entryFilePath = result.entryFilePath)
+                        appendTerminalEntries(
+                            TerminalEntry(text = "preview ${tab.relativePath}", type = TerminalEntryType.COMMAND),
+                            TerminalEntry(
+                                text = if (isRo)
+                                    "Previzualizare grafică HTML/CSS/JS deschisă în panoul WebView izolat."
+                                else
+                                    "Opened HTML/CSS/JS graphical preview in isolated WebView modal.",
+                                type = TerminalEntryType.INFO
+                            ),
+                            TerminalEntry(text = "exit code 0", type = TerminalEntryType.EXIT_CODE, exitCode = 0)
+                        )
+                    }
+                    is RuntimeExecutionResult.Executed -> {
+                        _uiState.update { it.copy(isTerminalVisible = true) }
+                        val newEntries = mutableListOf<TerminalEntry>()
+                        newEntries.add(TerminalEntry(text = result.commandText, type = TerminalEntryType.COMMAND))
+                        result.compileResult?.let { comp ->
+                            newEntries.add(
+                                TerminalEntry(
+                                    text = if (isRo) "Compilare (${comp.durationMs} ms): ${comp.commandText}"
+                                    else "Compile (${comp.durationMs} ms): ${comp.commandText}",
+                                    type = TerminalEntryType.INFO
+                                )
+                            )
+                            comp.warnings.forEach { warn ->
+                                newEntries.add(TerminalEntry(text = warn, type = TerminalEntryType.INFO))
+                            }
+                        }
+                        if (result.stdout.isNotBlank()) {
+                            newEntries.add(TerminalEntry(text = result.stdout, type = TerminalEntryType.OUTPUT))
+                        }
+                        if (result.stderr.isNotBlank()) {
+                            newEntries.add(TerminalEntry(text = result.stderr, type = TerminalEntryType.ERROR))
+                        }
+                        if (result.stdout.isBlank() && result.stderr.isBlank() && result.exitCode == 0) {
+                            newEntries.add(
+                                TerminalEntry(
+                                    text = if (isRo) "(executat fără output în ${result.durationMs} ms)"
+                                    else "(executed with empty output in ${result.durationMs} ms)",
+                                    type = TerminalEntryType.INFO
+                                )
+                            )
+                        }
+                        newEntries.add(
+                            TerminalEntry(
+                                text = "exit code ${result.exitCode} (${result.durationMs} ms)",
+                                type = TerminalEntryType.EXIT_CODE,
+                                exitCode = result.exitCode
+                            )
+                        )
+                        appendTerminalEntries(*newEntries.toTypedArray())
+                    }
+                    is RuntimeExecutionResult.NativeSetupRequired -> {
+                        _uiState.update { it.copy(isTerminalVisible = true) }
+                        val summary = if (isRo) result.engineSummaryRo else result.engineSummaryEn
+                        val steps = if (isRo) result.requiredStepsRo else result.requiredStepsEn
+                        val stepsFormatted = steps.mapIndexed { idx, s -> "${idx + 1}. $s" }.joinToString("\n")
+                        val headerLabel = if (isRo) "Pași necesari în Android Studio / NDK:" else "Required Android Studio / NDK steps:"
+                        appendTerminalEntries(
+                            TerminalEntry(text = result.commandText, type = TerminalEntryType.COMMAND),
+                            TerminalEntry(
+                                text = "$summary\n$headerLabel\n$stepsFormatted",
+                                type = TerminalEntryType.ERROR
+                            ),
+                            TerminalEntry(
+                                text = "exit code ${result.exitCode}",
+                                type = TerminalEntryType.EXIT_CODE,
+                                exitCode = result.exitCode
+                            )
+                        )
+                    }
+                    is RuntimeExecutionResult.RuntimeUnavailable -> {
+                        val msg = if (isRo) result.messageRo else result.messageEn
+                        _uiState.update { it.copy(isTerminalVisible = true) }
+                        appendTerminalEntries(
+                            TerminalEntry(text = result.commandText, type = TerminalEntryType.COMMAND),
+                            TerminalEntry(
+                                text = msg,
+                                type = if (result.exitCode == 0) TerminalEntryType.INFO else TerminalEntryType.ERROR
+                            ),
+                            TerminalEntry(
+                                text = "exit code ${result.exitCode}",
+                                type = TerminalEntryType.EXIT_CODE,
+                                exitCode = result.exitCode
+                            )
+                        )
+                    }
+                    is RuntimeExecutionResult.Cancelled -> {
+                        _uiState.update { it.copy(isTerminalVisible = true) }
+                        appendTerminalEntries(
+                            TerminalEntry(text = result.commandText, type = TerminalEntryType.COMMAND),
+                            TerminalEntry(
+                                text = if (isRo) "Execuție oprită de utilizator (${result.languageName})."
+                                else "Execution stopped by user (${result.languageName}).",
+                                type = TerminalEntryType.INFO
+                            ),
+                            TerminalEntry(text = "exit code 130", type = TerminalEntryType.EXIT_CODE, exitCode = 130)
+                        )
+                    }
+                }
+            } finally {
+                _uiState.update { it.copy(isExecuting = false) }
             }
         }
+    }
+
+    fun stopExecution() {
+        executionCoordinator.stopActiveExecution()
+        executionJob?.cancel()
+        executionJob = null
+        _uiState.update { it.copy(isExecuting = false) }
     }
 
     fun prepareDebugSession() {
@@ -782,10 +885,17 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
             "help" -> {
                 entries.add(
                     TerminalEntry(
-                        text = "Built-in offline commands: help, pwd, ls, cat <file>, status, run, clear",
+                        text = "Built-in offline commands: help, pwd, ls, cat <file>, status, toolchains, run [args], clear",
                         type = TerminalEntryType.INFO
                     )
                 )
+            }
+            "toolchains" -> {
+                refreshLanguageProbes()
+                val report = RuntimeEngineRegistry.probeCatalog(getApplication()).joinToString("\n") { (spec, probe) ->
+                    "${spec.name} [${probe.status.name}]: ${if (settings.value.appLanguage == AppLanguage.RO) probe.detailRo else probe.detailEn}"
+                }
+                entries.add(TerminalEntry(text = report, type = TerminalEntryType.INFO))
             }
             "pwd" -> {
                 entries.add(
@@ -828,13 +938,13 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             "run" -> {
-                runActiveFile()
+                runActiveFile(parts.drop(1))
                 return
             }
             else -> {
                 entries.add(
                     TerminalEntry(
-                        text = "qodex-sh: '$head' runtime is not installed in v1. Type 'help' for available commands.",
+                        text = "qodex-sh: '$head' runtime is not installed in this build. Type 'toolchains' or 'help' for details.",
                         type = TerminalEntryType.ERROR
                     )
                 )
