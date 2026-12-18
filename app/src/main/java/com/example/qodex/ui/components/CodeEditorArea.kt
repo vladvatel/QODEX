@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.qodex.engine.CompletionSuggestion
 import com.example.qodex.engine.SyntaxHighlightingTransformation
+import com.example.qodex.model.CustomQuickItem
 import com.example.qodex.model.EditorFontChoice
 import com.example.qodex.model.EditorTab
 import com.example.qodex.model.IdeSettings
@@ -166,7 +168,6 @@ fun CodeEditorArea(
             .fillMaxSize()
             .background(palette.editorBackground)
     ) {
-        // Collapsible Find & Replace bar
         AnimatedVisibility(visible = showFindReplace) {
             FindReplacePanel(
                 findQuery = findQuery,
@@ -179,23 +180,20 @@ fun CodeEditorArea(
             )
         }
 
-        // Main Editor + Gutter + Optional Minimap
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            val showMinimapNow = settings.showMinimap && maxWidth >= 320.dp
+            val showMinimapNow = settings.showMinimap && maxWidth >= 300.dp
 
             Row(modifier = Modifier.fillMaxSize()) {
-                // Synchronized vertical scroll container for gutter + code text
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         .verticalScroll(verticalScroll)
                 ) {
-                    // Gutter (line numbers + breakpoint toggle)
                     if (settings.showLineNumbers) {
                         Column(
                             modifier = Modifier
@@ -205,7 +203,7 @@ fun CodeEditorArea(
                         ) {
                             lines.forEachIndexed { idx, _ ->
                                 val lineNum = idx + 1
-                                val hasBreakpoint = lineNum in activeTab.breakpoints
+                                val hasBreakpoint = settings.showBreakpointDots && (lineNum in activeTab.breakpoints)
                                 val isCurrentLine = lineNum == activeTab.cursorLine
                                 Row(
                                     modifier = Modifier
@@ -215,12 +213,14 @@ fun CodeEditorArea(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(7.dp)
-                                            .clip(CircleShape)
-                                            .background(if (hasBreakpoint) palette.errorColor else androidx.compose.ui.graphics.Color.Transparent)
-                                    )
+                                    if (settings.showBreakpointDots) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(if (hasBreakpoint) palette.errorColor else Color.Transparent)
+                                        )
+                                    }
                                     Text(
                                         text = lineNum.toString(),
                                         style = TextStyle(
@@ -241,7 +241,6 @@ fun CodeEditorArea(
                         )
                     }
 
-                    // Editable code text field
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -269,7 +268,6 @@ fun CodeEditorArea(
                     }
                 }
 
-                // Code Minimap
                 if (showMinimapNow) {
                     Box(
                         modifier = Modifier
@@ -281,7 +279,7 @@ fun CodeEditorArea(
                         lines = lines,
                         currentLine = activeTab.cursorLine,
                         modifier = Modifier
-                            .width(58.dp)
+                            .width(settings.minimapWidthDp.dp)
                             .fillMaxHeight()
                             .background(palette.minimapBackground)
                             .padding(vertical = 8.dp, horizontal = 4.dp)
@@ -291,9 +289,9 @@ fun CodeEditorArea(
             }
         }
 
-        // Code Completion & Touch Quick-Keys strip
         QuickKeysAndCompletionBar(
             completions = if (settings.codeCompletionEnabled) completions else emptyList(),
+            quickKeys = if (settings.showQuickKeysBar) settings.customQuickKeys else emptyList(),
             tabSpaces = " ".repeat(settings.tabSize),
             onInsertCompletion = onInsertCompletion,
             onInsertQuickKey = onInsertQuickKey
@@ -406,24 +404,14 @@ private fun FindReplacePanel(
 @Composable
 private fun QuickKeysAndCompletionBar(
     completions: List<CompletionSuggestion>,
+    quickKeys: List<CustomQuickItem>,
     tabSpaces: String,
     onInsertCompletion: (CompletionSuggestion) -> Unit,
     onInsertQuickKey: (String) -> Unit
 ) {
+    if (completions.isEmpty() && quickKeys.isEmpty()) return
+
     val palette = LocalEditorPalette.current
-    val quickSymbols = remember(tabSpaces) {
-        listOf(
-            "TAB" to tabSpaces,
-            "{}" to "{}",
-            "()" to "()",
-            "[]" to "[]",
-            "\"" to "\"\"",
-            ":" to ":",
-            ";" to ";",
-            "=" to " = ",
-            "->" to " -> "
-        )
-    }
 
     Column(
         modifier = Modifier
@@ -470,29 +458,36 @@ private fun QuickKeysAndCompletionBar(
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp, vertical = 3.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            quickSymbols.forEach { (label, insert) ->
-                Surface(
-                    onClick = { onInsertQuickKey(insert) },
-                    color = palette.panelSurface,
-                    shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .border(1.dp, palette.panelBorder, RoundedCornerShape(6.dp))
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = palette.editorText,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
+        if (quickKeys.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                quickKeys.forEach { item ->
+                    val insert = if (item.label.equals("TAB", ignoreCase = true) && item.insertText.isBlank()) {
+                        tabSpaces
+                    } else {
+                        item.insertText
+                    }
+                    Surface(
+                        onClick = { onInsertQuickKey(insert) },
+                        color = palette.panelSurface,
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .border(1.dp, palette.panelBorder, RoundedCornerShape(6.dp))
+                    ) {
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.editorText,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
         }

@@ -19,10 +19,11 @@ val LocalEditorPalette = staticCompositionLocalOf {
 fun QodexTheme(
     themeId: IdeThemeId = IdeThemeId.FREE_DARK,
     appLanguage: AppLanguage = AppLanguage.RO,
+    colorOverrides: Map<String, Long> = emptyMap(),
     content: @Composable () -> Unit
 ) {
     val safeThemeId = if (themeId.isPremium) IdeThemeId.FREE_DARK else themeId
-    val palette: EditorThemePalette = IdeThemeRegistry.getPalette(safeThemeId)
+    val palette: EditorThemePalette = IdeThemeRegistry.getPalette(safeThemeId, colorOverrides)
     val strings = stringsFor(appLanguage)
 
     CompositionLocalProvider(

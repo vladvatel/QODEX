@@ -24,12 +24,20 @@ class ProjectFileRepository(private val context: Context) {
     suspend fun ensureDemoProjectExists(): ProjectInfo = withContext(Dispatchers.IO) {
         val existing = listProjects()
         if (existing.isNotEmpty()) {
-            return@withContext existing.firstOrNull { it.id == "QodexStarter" } ?: existing.first()
+            val starter = existing.firstOrNull { it.id == "QodexStarter" }
+            if (starter != null) {
+                val metaFile = File(starter.rootPath, "metadata.json")
+                if (!metaFile.exists()) {
+                    metaFile.writeText(DEMO_METADATA_JSON)
+                }
+            }
+            return@withContext starter ?: existing.first()
         }
         val demoDir = File(projectsRootDir, "QodexStarter").apply { mkdirs() }
         File(demoDir, "main.py").writeText(DEMO_MAIN_PY)
         File(demoDir, "test.py").writeText(DEMO_TEST_PY)
         File(demoDir, "config.json").writeText(DEMO_CONFIG_JSON)
+        File(demoDir, "metadata.json").writeText(DEMO_METADATA_JSON)
 
         val webDir = File(demoDir, "web").apply { mkdirs() }
         File(webDir, "index.html").writeText(DEMO_INDEX_HTML)
@@ -271,6 +279,17 @@ class ProjectFileRepository(private val context: Context) {
                 "maxMemoryMb": 256,
                 "networkAllowed": false
               }
+            }
+        """.trimIndent() + "\n"
+
+        private val DEMO_METADATA_JSON = """
+            {
+              "name": "QodexStarter",
+              "packageId": "com.vladvatel.qodex",
+              "version": "1.0.0",
+              "author": "Vlad Vațel",
+              "offline": true,
+              "languages": ["python", "json", "html", "css", "javascript"]
             }
         """.trimIndent() + "\n"
 

@@ -54,6 +54,35 @@ enum class IdeThemeId(
     }
 }
 
+enum class ColorTargetKey(val labelRo: String, val labelEn: String) {
+    EDITOR_BG("Fundal editor", "Editor background"),
+    EDITOR_TEXT("Text editor", "Editor text"),
+    GUTTER_BG("Fundal numere linie", "Gutter background"),
+    LINE_NUMBER("Text numere linie", "Line number text"),
+    MINIMAP_BG("Fundal minimap", "Minimap background"),
+    PANEL_BG("Fundal panouri", "Panel background"),
+    PANEL_SURFACE("Suprafață bare/carduri", "Toolbar/surface background"),
+    PANEL_BORDER("Contur panouri", "Panel border"),
+    TAB_BAR_BG("Fundal bară taburi", "Tab bar background"),
+    TAB_ACTIVE_BG("Tab activ", "Active tab background"),
+    STATUS_BAR_BG("Fundal bară stare", "Status bar background"),
+    STATUS_BAR_TEXT("Text bară stare", "Status bar text"),
+    ACCENT("Culoare accent", "Accent color"),
+    SYNTAX_KEYWORD("Sintaxă: Cuvinte cheie", "Syntax: Keywords"),
+    SYNTAX_STRING("Sintaxă: Șiruri", "Syntax: Strings"),
+    SYNTAX_COMMENT("Sintaxă: Comentarii", "Syntax: Comments"),
+    SYNTAX_NUMBER("Sintaxă: Numere", "Syntax: Numbers"),
+    SYNTAX_FUNCTION("Sintaxă: Funcții", "Syntax: Functions"),
+    SYNTAX_TYPE("Sintaxă: Tipuri", "Syntax: Types"),
+    SYNTAX_BRACKET("Sintaxă: Paranteze", "Syntax: Brackets"),
+    TERMINAL_BG("Terminal: Fundal", "Terminal: Background"),
+    TERMINAL_HEADER("Terminal: Antet", "Terminal: Header"),
+    TERMINAL_PROMPT("Terminal: Prompt", "Terminal: Prompt"),
+    TERMINAL_COMMAND("Terminal: Comandă", "Terminal: Command"),
+    TERMINAL_OUTPUT("Terminal: Output", "Terminal: Output"),
+    TERMINAL_ERROR("Terminal: Eroare", "Terminal: Error")
+}
+
 data class EditorThemePalette(
     val themeId: IdeThemeId,
     val editorBackground: Color,
@@ -81,14 +110,47 @@ data class EditorThemePalette(
     val bracketColor: Color,
     val errorColor: Color,
     val warningColor: Color,
+    val terminalBackground: Color = Color(0xFF0A0E14),
+    val terminalHeader: Color = Color(0xFF111722),
+    val terminalPrompt: Color = Color(0xFF38BDF8),
+    val terminalCommand: Color = Color(0xFFF8FAFC),
+    val terminalOutput: Color = Color(0xFFCBD5E1),
+    val terminalError: Color = Color(0xFFF87171),
     val materialColorScheme: ColorScheme
-)
+) {
+    fun colorFor(key: ColorTargetKey): Color = when (key) {
+        ColorTargetKey.EDITOR_BG -> editorBackground
+        ColorTargetKey.EDITOR_TEXT -> editorText
+        ColorTargetKey.GUTTER_BG -> gutterBackground
+        ColorTargetKey.LINE_NUMBER -> lineNumberText
+        ColorTargetKey.MINIMAP_BG -> minimapBackground
+        ColorTargetKey.PANEL_BG -> panelBackground
+        ColorTargetKey.PANEL_SURFACE -> panelSurface
+        ColorTargetKey.PANEL_BORDER -> panelBorder
+        ColorTargetKey.TAB_BAR_BG -> tabBarBackground
+        ColorTargetKey.TAB_ACTIVE_BG -> tabActiveBackground
+        ColorTargetKey.STATUS_BAR_BG -> statusBarBackground
+        ColorTargetKey.STATUS_BAR_TEXT -> statusBarText
+        ColorTargetKey.ACCENT -> accent
+        ColorTargetKey.SYNTAX_KEYWORD -> keywordColor
+        ColorTargetKey.SYNTAX_STRING -> stringColor
+        ColorTargetKey.SYNTAX_COMMENT -> commentColor
+        ColorTargetKey.SYNTAX_NUMBER -> numberColor
+        ColorTargetKey.SYNTAX_FUNCTION -> functionColor
+        ColorTargetKey.SYNTAX_TYPE -> typeColor
+        ColorTargetKey.SYNTAX_BRACKET -> bracketColor
+        ColorTargetKey.TERMINAL_BG -> terminalBackground
+        ColorTargetKey.TERMINAL_HEADER -> terminalHeader
+        ColorTargetKey.TERMINAL_PROMPT -> terminalPrompt
+        ColorTargetKey.TERMINAL_COMMAND -> terminalCommand
+        ColorTargetKey.TERMINAL_OUTPUT -> terminalOutput
+        ColorTargetKey.TERMINAL_ERROR -> terminalError
+    }
+}
 
 object IdeThemeRegistry {
-    fun getPalette(themeId: IdeThemeId): EditorThemePalette {
-        // Locked Premium themes cannot be activated in v1 free mode, fallback safely if needed,
-        // while still exposing their exact palettes for preview thumbnails.
-        return when (themeId) {
+    fun getPalette(themeId: IdeThemeId, overrides: Map<String, Long> = emptyMap()): EditorThemePalette {
+        val base = when (themeId) {
             IdeThemeId.FREE_LIGHT -> freeLight()
             IdeThemeId.FREE_DARK -> freeDark()
             IdeThemeId.PREMIUM_BLUE -> premiumBlue()
@@ -96,6 +158,73 @@ object IdeThemeRegistry {
             IdeThemeId.PREMIUM_YELLOW -> premiumYellow()
             IdeThemeId.PREMIUM_NEON -> premiumNeon()
         }
+        if (overrides.isEmpty()) return base
+
+        fun ov(key: ColorTargetKey, fallback: Color): Color =
+            overrides[key.name]?.let { Color(it.toInt()) } ?: fallback
+
+        val customAccent = ov(ColorTargetKey.ACCENT, base.accent)
+        val customBg = ov(ColorTargetKey.EDITOR_BG, base.editorBackground)
+        val customPanel = ov(ColorTargetKey.PANEL_BG, base.panelBackground)
+        val customText = ov(ColorTargetKey.EDITOR_TEXT, base.editorText)
+
+        val updatedScheme = if (themeId.isDark) {
+            darkColorScheme(
+                primary = customAccent,
+                onPrimary = base.accentOnColor,
+                background = customBg,
+                onBackground = customText,
+                surface = customPanel,
+                onSurface = customText,
+                surfaceVariant = ov(ColorTargetKey.PANEL_SURFACE, base.panelSurface),
+                onSurfaceVariant = ov(ColorTargetKey.LINE_NUMBER, base.lineNumberText),
+                outline = ov(ColorTargetKey.PANEL_BORDER, base.panelBorder),
+                error = base.errorColor
+            )
+        } else {
+            lightColorScheme(
+                primary = customAccent,
+                onPrimary = base.accentOnColor,
+                background = customBg,
+                onBackground = customText,
+                surface = customPanel,
+                onSurface = customText,
+                surfaceVariant = ov(ColorTargetKey.PANEL_SURFACE, base.panelSurface),
+                onSurfaceVariant = ov(ColorTargetKey.LINE_NUMBER, base.lineNumberText),
+                outline = ov(ColorTargetKey.PANEL_BORDER, base.panelBorder),
+                error = base.errorColor
+            )
+        }
+
+        return base.copy(
+            editorBackground = customBg,
+            editorText = customText,
+            gutterBackground = ov(ColorTargetKey.GUTTER_BG, base.gutterBackground),
+            lineNumberText = ov(ColorTargetKey.LINE_NUMBER, base.lineNumberText),
+            minimapBackground = ov(ColorTargetKey.MINIMAP_BG, base.minimapBackground),
+            panelBackground = customPanel,
+            panelSurface = ov(ColorTargetKey.PANEL_SURFACE, base.panelSurface),
+            panelBorder = ov(ColorTargetKey.PANEL_BORDER, base.panelBorder),
+            tabBarBackground = ov(ColorTargetKey.TAB_BAR_BG, base.tabBarBackground),
+            tabActiveBackground = ov(ColorTargetKey.TAB_ACTIVE_BG, base.tabActiveBackground),
+            statusBarBackground = ov(ColorTargetKey.STATUS_BAR_BG, base.statusBarBackground),
+            statusBarText = ov(ColorTargetKey.STATUS_BAR_TEXT, base.statusBarText),
+            accent = customAccent,
+            keywordColor = ov(ColorTargetKey.SYNTAX_KEYWORD, base.keywordColor),
+            stringColor = ov(ColorTargetKey.SYNTAX_STRING, base.stringColor),
+            commentColor = ov(ColorTargetKey.SYNTAX_COMMENT, base.commentColor),
+            numberColor = ov(ColorTargetKey.SYNTAX_NUMBER, base.numberColor),
+            functionColor = ov(ColorTargetKey.SYNTAX_FUNCTION, base.functionColor),
+            typeColor = ov(ColorTargetKey.SYNTAX_TYPE, base.typeColor),
+            bracketColor = ov(ColorTargetKey.SYNTAX_BRACKET, base.bracketColor),
+            terminalBackground = ov(ColorTargetKey.TERMINAL_BG, base.terminalBackground),
+            terminalHeader = ov(ColorTargetKey.TERMINAL_HEADER, base.terminalHeader),
+            terminalPrompt = ov(ColorTargetKey.TERMINAL_PROMPT, base.terminalPrompt),
+            terminalCommand = ov(ColorTargetKey.TERMINAL_COMMAND, base.terminalCommand),
+            terminalOutput = ov(ColorTargetKey.TERMINAL_OUTPUT, base.terminalOutput),
+            terminalError = ov(ColorTargetKey.TERMINAL_ERROR, base.terminalError),
+            materialColorScheme = updatedScheme
+        )
     }
 
     private fun freeLight() = EditorThemePalette(

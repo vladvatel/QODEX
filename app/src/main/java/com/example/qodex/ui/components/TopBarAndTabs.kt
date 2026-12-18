@@ -8,6 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,13 +26,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FindInPage
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.FormatAlignLeft
 import androidx.compose.material.icons.filled.ImportExport
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Menu
@@ -71,15 +73,15 @@ import com.example.R
 import com.example.qodex.model.AppLanguage
 import com.example.qodex.model.CodeLanguage
 import com.example.qodex.model.EditorTab
+import com.example.qodex.model.IdeSettings
 import com.example.qodex.model.LocalQodexStrings
 import com.example.ui.theme.LocalEditorPalette
-import com.example.ui.theme.OfflineBadgeBg
-import com.example.ui.theme.OfflineBadgeText
 import com.example.ui.theme.PremiumGold
 
 @Composable
 fun QodexTopBar(
     projectName: String,
+    activeLanguageName: String,
     appLanguage: AppLanguage,
     onOpenExplorer: () -> Unit,
     onOpenSearch: () -> Unit,
@@ -107,7 +109,7 @@ fun QodexTopBar(
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Main Menu Button
+            // Main Menu Button (fixed order)
             Box {
                 IconButton(
                     onClick = { menuExpanded = true },
@@ -180,7 +182,7 @@ fun QodexTopBar(
                 }
             }
 
-            // Brand Logo + Name + Project + Offline indicator
+            // Brand Logo + Name + Active Language Pill + Project
             Image(
                 painter = painterResource(id = R.drawable.qodex_icon_fg_1797450200368),
                 contentDescription = "QODEX logo",
@@ -205,27 +207,17 @@ fun QodexTopBar(
                         maxLines = 1
                     )
                     Surface(
-                        color = OfflineBadgeBg,
-                        shape = RoundedCornerShape(999.dp)
+                        color = palette.accent.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.testTag("top_bar_language_badge")
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(OfflineBadgeText)
-                            )
-                            Text(
-                                text = strings.offlineBadge,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = OfflineBadgeText,
-                                maxLines = 1
-                            )
-                        }
+                        Text(
+                            text = activeLanguageName,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.accent,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
                     }
                 }
                 Text(
@@ -262,7 +254,7 @@ fun QodexTopBar(
                 )
             }
 
-            // Visible PREMIUM Button
+            // Visible PREMIUM Button (solid yellow with black text)
             Button(
                 onClick = onOpenPremium,
                 colors = ButtonDefaults.buttonColors(
@@ -294,8 +286,10 @@ fun QodexTopBar(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EditorActionToolbar(
+    settings: IdeSettings,
     errorCount: Int,
     warningCount: Int,
     canUndo: Boolean,
@@ -312,111 +306,154 @@ fun EditorActionToolbar(
 ) {
     val palette = LocalEditorPalette.current
     val strings = LocalQodexStrings.current
+    val iconSize = settings.toolbarDensity.iconSizeDp.dp
+    val btnHeight = settings.toolbarDensity.buttonHeightDp.dp
 
-    Row(
+    // Non-scrolling two-row / wrapping layout so all enabled controls + locked Errors badge remain immediately accessible
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .background(palette.panelSurface)
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .testTag("editor_action_toolbar"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        IconButton(
-            onClick = onOpenExplorer,
-            modifier = Modifier.testTag("explorer_shortcut_button")
-        ) {
-            Icon(Icons.Default.FolderOpen, contentDescription = strings.projectExplorer, tint = palette.editorText)
-        }
-
-        // Run button
-        Button(
-            onClick = onRun,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = palette.accent,
-                contentColor = palette.accentOnColor
-            ),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .testTag("run_button")
-        ) {
-            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(strings.run, style = MaterialTheme.typography.labelLarge)
-        }
-
-        // Debug button
-        Surface(
-            onClick = onDebug,
-            color = palette.panelBackground,
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .border(1.dp, palette.panelBorder, RoundedCornerShape(8.dp))
-                .testTag("debug_button")
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+        if (settings.showToolbarExplorer) {
+            ToolbarIconChip(
+                onClick = onOpenExplorer,
+                contentDescription = strings.projectExplorer,
+                testTag = "explorer_shortcut_button"
             ) {
-                Icon(Icons.Default.BugReport, contentDescription = null, tint = palette.warningColor, modifier = Modifier.size(17.dp))
-                Text(strings.debug, style = MaterialTheme.typography.labelLarge, color = palette.editorText)
+                Icon(Icons.Default.FolderOpen, contentDescription = strings.projectExplorer, tint = palette.editorText, modifier = Modifier.size(iconSize))
             }
         }
 
-        // Web Preview button
-        Surface(
-            onClick = onOpenWebPreview,
-            color = palette.panelBackground,
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .border(1.dp, palette.panelBorder, RoundedCornerShape(8.dp))
-                .testTag("web_preview_button")
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+        if (settings.showToolbarRun) {
+            Button(
+                onClick = onRun,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.accent,
+                    contentColor = palette.accentOnColor
+                ),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .height(btnHeight)
+                    .minimumInteractiveComponentSize()
+                    .testTag("run_button")
             ) {
-                Icon(Icons.Default.Web, contentDescription = null, tint = palette.functionColor, modifier = Modifier.size(17.dp))
-                Text(strings.previewWeb, style = MaterialTheme.typography.labelLarge, color = palette.editorText)
+                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(iconSize))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(strings.run, style = MaterialTheme.typography.labelLarge)
             }
         }
 
-        IconButton(onClick = onFormat, modifier = Modifier.testTag("format_button")) {
-            Icon(Icons.Default.FormatAlignLeft, contentDescription = strings.formatCode, tint = palette.editorText)
+        if (settings.showToolbarDebug) {
+            Surface(
+                onClick = onDebug,
+                color = palette.panelBackground,
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .height(btnHeight)
+                    .minimumInteractiveComponentSize()
+                    .border(1.dp, palette.panelBorder, RoundedCornerShape(8.dp))
+                    .testTag("debug_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(Icons.Default.BugReport, contentDescription = null, tint = palette.warningColor, modifier = Modifier.size(iconSize))
+                    Text(strings.debug, style = MaterialTheme.typography.labelLarge, color = palette.editorText)
+                }
+            }
         }
 
-        IconButton(onClick = onToggleFindReplace, modifier = Modifier.testTag("find_in_file_button")) {
-            Icon(Icons.Default.FindInPage, contentDescription = strings.findInFile, tint = palette.editorText)
+        if (settings.showToolbarPreview) {
+            Surface(
+                onClick = onOpenWebPreview,
+                color = palette.panelBackground,
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .height(btnHeight)
+                    .minimumInteractiveComponentSize()
+                    .border(1.dp, palette.panelBorder, RoundedCornerShape(8.dp))
+                    .testTag("web_preview_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(Icons.Default.Web, contentDescription = null, tint = palette.functionColor, modifier = Modifier.size(iconSize))
+                    Text(strings.previewWeb, style = MaterialTheme.typography.labelLarge, color = palette.editorText)
+                }
+            }
         }
 
-        IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.testTag("undo_button")) {
-            Icon(
-                Icons.AutoMirrored.Filled.Undo,
+        if (settings.showToolbarFormat) {
+            ToolbarIconChip(
+                onClick = onFormat,
+                contentDescription = strings.formatCode,
+                testTag = "format_button"
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AutoFixHigh,
+                    contentDescription = strings.formatCode,
+                    tint = palette.accent,
+                    modifier = Modifier.size(iconSize)
+                )
+            }
+        }
+
+        if (settings.showToolbarFind) {
+            ToolbarIconChip(
+                onClick = onToggleFindReplace,
+                contentDescription = strings.findInFile,
+                testTag = "find_in_file_button"
+            ) {
+                Icon(Icons.Default.FindInPage, contentDescription = strings.findInFile, tint = palette.editorText, modifier = Modifier.size(iconSize))
+            }
+        }
+
+        if (settings.showToolbarUndoRedo) {
+            ToolbarIconChip(
+                onClick = onUndo,
+                enabled = canUndo,
                 contentDescription = strings.undo,
-                tint = if (canUndo) palette.editorText else palette.lineNumberText.copy(alpha = 0.4f)
-            )
-        }
-
-        IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.testTag("redo_button")) {
-            Icon(
-                Icons.AutoMirrored.Filled.Redo,
+                testTag = "undo_button"
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.Undo,
+                    contentDescription = strings.undo,
+                    tint = if (canUndo) palette.editorText else palette.lineNumberText.copy(alpha = 0.4f),
+                    modifier = Modifier.size(iconSize)
+                )
+            }
+            ToolbarIconChip(
+                onClick = onRedo,
+                enabled = canRedo,
                 contentDescription = strings.redo,
-                tint = if (canRedo) palette.editorText else palette.lineNumberText.copy(alpha = 0.4f)
-            )
+                testTag = "redo_button"
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.Redo,
+                    contentDescription = strings.redo,
+                    tint = if (canRedo) palette.editorText else palette.lineNumberText.copy(alpha = 0.4f),
+                    modifier = Modifier.size(iconSize)
+                )
+            }
         }
 
-        // Diagnostics badge
+        // LOCKED: Errors / Warnings button can NEVER be hidden or removed
         Surface(
             onClick = onOpenProblems,
             color = if (errorCount > 0) palette.errorColor.copy(alpha = 0.16f) else palette.panelBackground,
             shape = RoundedCornerShape(8.dp),
             modifier = Modifier
+                .height(btnHeight)
                 .minimumInteractiveComponentSize()
                 .border(
                     1.dp,
@@ -426,7 +463,7 @@ fun EditorActionToolbar(
                 .testTag("problems_badge_button")
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -434,7 +471,7 @@ fun EditorActionToolbar(
                     Icons.Default.ErrorOutline,
                     contentDescription = strings.problemsAndDebug,
                     tint = if (errorCount > 0) palette.errorColor else palette.lineNumberText,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(iconSize)
                 )
                 Text(
                     text = "$errorCount/$warningCount",
@@ -448,16 +485,45 @@ fun EditorActionToolbar(
 }
 
 @Composable
+private fun ToolbarIconChip(
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    contentDescription: String,
+    testTag: String,
+    content: @Composable () -> Unit
+) {
+    val palette = LocalEditorPalette.current
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        color = palette.panelBackground,
+        shape = RoundedCornerShape(8.dp),
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .border(1.dp, palette.panelBorder, RoundedCornerShape(8.dp))
+            .testTag(testTag)
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
 fun OpenFileTabStrip(
     tabs: List<EditorTab>,
     activeIndex: Int,
+    settings: IdeSettings,
     onSelectTab: (Int) -> Unit,
     onCloseTab: (Int) -> Unit
 ) {
     val palette = LocalEditorPalette.current
     val strings = LocalQodexStrings.current
 
-    if (tabs.isEmpty()) return
+    if (!settings.showTabStrip || tabs.isEmpty()) return
 
     Row(
         modifier = Modifier
@@ -480,7 +546,7 @@ fun OpenFileTabStrip(
 
             Row(
                 modifier = Modifier
-                    .widthIn(min = 112.dp, max = 210.dp)
+                    .widthIn(min = 104.dp, max = settings.tabMaxWidthDp.dp)
                     .background(if (isActive) palette.tabActiveBackground else palette.tabBarBackground)
                     .clickable { onSelectTab(index) }
                     .padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp)

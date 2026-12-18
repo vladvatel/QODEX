@@ -33,10 +33,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -44,10 +44,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.Color
 import com.example.BuildConfig
 import com.example.qodex.model.AppLanguage
 import com.example.qodex.model.EditorFontChoice
@@ -62,16 +62,19 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsScreen(
     settings: IdeSettings,
+    activeProjectFiles: List<String>,
     onBack: () -> Unit,
     onUpdateSettings: ((IdeSettings) -> IdeSettings) -> Unit,
     onSelectTheme: (IdeThemeId) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
     onOpenLanguages: () -> Unit,
     onOpenPremium: () -> Unit,
-    onOpenProfiles: () -> Unit
+    onOpenProfiles: () -> Unit,
+    onResetDefaults: () -> Unit
 ) {
     val palette = LocalEditorPalette.current
     val strings = LocalQodexStrings.current
+    val isRo = settings.appLanguage == AppLanguage.RO
 
     Scaffold(
         containerColor = palette.editorBackground,
@@ -101,10 +104,9 @@ fun SettingsScreen(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // 1. Aspect
+                // 1. Aspect & Themes
                 item {
                     SettingsSectionCard(title = strings.categoryAppearance) {
-                        // Language Switcher RO / EN
                         Text(strings.uiLanguageLabel, style = MaterialTheme.typography.titleMedium, color = palette.editorText)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             AppLanguage.entries.forEach { lang ->
@@ -119,7 +121,6 @@ fun SettingsScreen(
 
                         HorizontalDivider(color = palette.panelBorder)
 
-                        // Themes: Free + Locked Premium
                         Text(strings.themeSelectionLabel, style = MaterialTheme.typography.titleMedium, color = palette.editorText)
                         Text(strings.freeThemesLabel, style = MaterialTheme.typography.labelMedium, color = palette.lineNumberText)
                         Row(
@@ -168,7 +169,6 @@ fun SettingsScreen(
 
                         HorizontalDivider(color = palette.panelBorder)
 
-                        // Font family
                         Text(strings.fontFamilyLabel, style = MaterialTheme.typography.titleMedium, color = palette.editorText)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             EditorFontChoice.entries.forEach { font ->
@@ -180,7 +180,6 @@ fun SettingsScreen(
                             }
                         }
 
-                        // Font size slider
                         Text(
                             text = "${strings.fontSizeLabel}: ${settings.editorFontSizeSp.roundToInt()} sp",
                             style = MaterialTheme.typography.bodyMedium,
@@ -192,7 +191,6 @@ fun SettingsScreen(
                             valueRange = 11f..22f
                         )
 
-                        // Line spacing slider
                         Text(
                             text = "${strings.lineSpacingLabel}: ${String.format("%.2f", settings.lineHeightMultiplier)}x",
                             style = MaterialTheme.typography.bodyMedium,
@@ -206,7 +204,15 @@ fun SettingsScreen(
                     }
                 }
 
-                // 2. Editor
+                // 2. Color Studio (26 targets)
+                item {
+                    ColorStudioSection(
+                        settings = settings,
+                        onUpdateSettings = onUpdateSettings
+                    )
+                }
+
+                // 3. Editor Core
                 item {
                     SettingsSectionCard(title = strings.categoryEditor) {
                         SettingsSwitchRow(
@@ -223,11 +229,6 @@ fun SettingsScreen(
                             label = strings.codeMinimapLabel,
                             checked = settings.showMinimap,
                             onCheckedChange = { v -> onUpdateSettings { it.copy(showMinimap = v) } }
-                        )
-                        SettingsSwitchRow(
-                            label = strings.codeCompletionLabel,
-                            checked = settings.codeCompletionEnabled,
-                            onCheckedChange = { v -> onUpdateSettings { it.copy(codeCompletionEnabled = v) } }
                         )
                         SettingsSwitchRow(
                             label = strings.lineNumbersLabel,
@@ -247,7 +248,32 @@ fun SettingsScreen(
                     }
                 }
 
-                // 3. Limbaje
+                // 4. Toolbars, Tabs, Status Bar & Minimap
+                item {
+                    ToolbarsAndBarsSection(
+                        settings = settings,
+                        onUpdateSettings = onUpdateSettings
+                    )
+                }
+
+                // 5. Bottom Commands (def, class...), TAB & Brackets
+                item {
+                    BottomBarAndCommandsSection(
+                        settings = settings,
+                        onUpdateSettings = onUpdateSettings
+                    )
+                }
+
+                // 6. Default Startup Files (3 + up to 15 extra)
+                item {
+                    DefaultStartupFilesSection(
+                        settings = settings,
+                        activeProjectFiles = activeProjectFiles,
+                        onUpdateSettings = onUpdateSettings
+                    )
+                }
+
+                // 7. Limbaje
                 item {
                     SettingsSectionCard(title = strings.categoryLanguages) {
                         Text(
@@ -266,7 +292,7 @@ fun SettingsScreen(
                     }
                 }
 
-                // 4. Terminal
+                // 8. Terminal (Expanded)
                 item {
                     SettingsSectionCard(title = strings.categoryTerminal) {
                         Text(strings.terminalFontLabel, style = MaterialTheme.typography.bodyMedium, color = palette.editorText)
@@ -289,6 +315,36 @@ fun SettingsScreen(
                             onValueChange = { sz -> onUpdateSettings { it.copy(terminalFontSizeSp = sz) } },
                             valueRange = 10f..18f
                         )
+                        Text(
+                            text = if (isRo) "Înălțime terminal: ${settings.terminalHeightDp} dp"
+                            else "Terminal height: ${settings.terminalHeightDp} dp",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.editorText
+                        )
+                        Slider(
+                            value = settings.terminalHeightDp.toFloat(),
+                            onValueChange = { h -> onUpdateSettings { it.copy(terminalHeightDp = h.roundToInt()) } },
+                            valueRange = 90f..280f
+                        )
+                        OutlinedTextField(
+                            value = settings.terminalPromptPrefix,
+                            onValueChange = { prefix -> onUpdateSettings { it.copy(terminalPromptPrefix = prefix.take(32)) } },
+                            singleLine = true,
+                            label = { Text(if (isRo) "Prefix prompt terminal" else "Terminal prompt prefix") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("terminal_prompt_prefix_input")
+                        )
+                        SettingsSwitchRow(
+                            label = if (isRo) "Afișează coduri de ieșire (exit code)" else "Show exit codes",
+                            checked = settings.terminalShowExitCodes,
+                            onCheckedChange = { v -> onUpdateSettings { it.copy(terminalShowExitCodes = v) } }
+                        )
+                        SettingsSwitchRow(
+                            label = if (isRo) "Terminal vizibil la pornire" else "Show terminal on startup",
+                            checked = settings.terminalVisibleByDefault,
+                            onCheckedChange = { v -> onUpdateSettings { it.copy(terminalVisibleByDefault = v) } }
+                        )
                         SettingsSwitchRow(
                             label = strings.terminalHistoryLabel,
                             checked = settings.saveTerminalHistory,
@@ -297,7 +353,7 @@ fun SettingsScreen(
                     }
                 }
 
-                // 5. Securitate
+                // 9. Securitate
                 item {
                     SettingsSectionCard(title = strings.categorySecurity) {
                         SettingsSwitchRow(
@@ -332,7 +388,15 @@ fun SettingsScreen(
                     }
                 }
 
-                // 6. Dezvoltator
+                // 10. Reset All
+                item {
+                    ResetSettingsCard(
+                        appLanguage = settings.appLanguage,
+                        onResetDefaults = onResetDefaults
+                    )
+                }
+
+                // 11. Dezvoltator
                 item {
                     SettingsSectionCard(title = strings.categoryDeveloper) {
                         InfoRow("Engine UI", "Jetpack Compose (Material 3)")
@@ -350,7 +414,7 @@ fun SettingsScreen(
                     }
                 }
 
-                // 7. Despre QODEX
+                // 12. Despre QODEX
                 item {
                     SettingsSectionCard(title = strings.categoryAbout) {
                         InfoRow("App Name", "QODEX")
@@ -365,52 +429,6 @@ fun SettingsScreen(
     }
 }
 
-@Composable
-private fun SettingsSectionCard(
-    title: String,
-    content: @Composable () -> Unit
-) {
-    val palette = LocalEditorPalette.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(palette.panelBackground, RoundedCornerShape(16.dp))
-            .border(1.dp, palette.panelBorder, RoundedCornerShape(16.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            color = palette.accent
-        )
-        content()
-    }
-}
-
-@Composable
-private fun SettingsSwitchRow(
-    label: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    val palette = LocalEditorPalette.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = palette.editorText,
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 12.dp)
-        )
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
 
 @Composable
 private fun ThemePreviewCard(

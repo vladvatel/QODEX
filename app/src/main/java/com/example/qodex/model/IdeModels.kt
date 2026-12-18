@@ -95,6 +95,47 @@ enum class EditorFontChoice(val label: String) {
     }
 }
 
+enum class ToolbarDensity(val labelRo: String, val labelEn: String, val buttonHeightDp: Int, val iconSizeDp: Int) {
+    COMPACT("Compact", "Compact", 34, 16),
+    NORMAL("Normal", "Normal", 40, 18),
+    LARGE("Mare", "Large", 46, 20);
+
+    companion object {
+        fun fromName(value: String?): ToolbarDensity =
+            entries.firstOrNull { it.name == value } ?: NORMAL
+    }
+}
+
+data class CustomQuickItem(
+    val label: String,
+    val insertText: String
+)
+
+object DefaultIdePresets {
+    val defaultOpenFiles = listOf("main.py", "test.py", "config.json")
+    const val MAX_EXTRA_DEFAULT_FILES = 15
+
+    val defaultQuickKeys = listOf(
+        CustomQuickItem("TAB", "    "),
+        CustomQuickItem("{}", "{}"),
+        CustomQuickItem("()", "()"),
+        CustomQuickItem("[]", "[]"),
+        CustomQuickItem("\"", "\"\""),
+        CustomQuickItem(":", ":"),
+        CustomQuickItem(";", ";"),
+        CustomQuickItem("=", " = "),
+        CustomQuickItem("->", " -> ")
+    )
+
+    val defaultCustomCompletions = listOf(
+        CustomQuickItem("def", "def name():\n    "),
+        CustomQuickItem("class", "class Name:\n    "),
+        CustomQuickItem("print", "print()"),
+        CustomQuickItem("import", "import "),
+        CustomQuickItem("return", "return ")
+    )
+}
+
 data class IdeSettings(
     val themeId: IdeThemeId = IdeThemeId.FREE_DARK,
     val appLanguage: AppLanguage = AppLanguage.RO,
@@ -105,11 +146,44 @@ data class IdeSettings(
     val autoSaveEnabled: Boolean = true,
     val codeFormatterEnabled: Boolean = true,
     val showMinimap: Boolean = true,
+    val minimapWidthDp: Int = 58,
     val codeCompletionEnabled: Boolean = true,
+    val showQuickKeysBar: Boolean = true,
+    val useBuiltInLanguageCompletions: Boolean = true,
+    val customQuickKeys: List<CustomQuickItem> = DefaultIdePresets.defaultQuickKeys,
+    val customCompletions: List<CustomQuickItem> = DefaultIdePresets.defaultCustomCompletions,
     val showLineNumbers: Boolean = true,
+    val showBreakpointDots: Boolean = true,
+    // Action Toolbar & Tabs & Status bar customization (Errors badge is always locked ON)
+    val toolbarDensity: ToolbarDensity = ToolbarDensity.NORMAL,
+    val showToolbarExplorer: Boolean = true,
+    val showToolbarRun: Boolean = true,
+    val showToolbarDebug: Boolean = true,
+    val showToolbarPreview: Boolean = true,
+    val showToolbarFormat: Boolean = true,
+    val showToolbarFind: Boolean = true,
+    val showToolbarUndoRedo: Boolean = true,
+    val showTabStrip: Boolean = true,
+    val tabMaxWidthDp: Int = 210,
+    val showStatusBar: Boolean = true,
+    val showStatusTerminalToggle: Boolean = true,
+    val showStatusFilePath: Boolean = true,
+    val showStatusLanguage: Boolean = true,
+    val showStatusCursorPos: Boolean = true,
+    val showStatusSaveState: Boolean = true,
+    // Default startup files (3 base + up to 15 additional)
+    val defaultOpenFiles: List<String> = DefaultIdePresets.defaultOpenFiles,
+    // Terminal customization
     val terminalFont: EditorFontChoice = EditorFontChoice.JETBRAINS_MONO,
     val terminalFontSizeSp: Float = 12f,
+    val terminalHeightDp: Int = 145,
+    val terminalPromptPrefix: String = "qodex@offline:~$",
+    val terminalShowExitCodes: Boolean = true,
+    val terminalVisibleByDefault: Boolean = true,
     val saveTerminalHistory: Boolean = true,
+    // Full Color Overrides (key = ColorTargetKey.name, value = ARGB Long)
+    val colorOverrides: Map<String, Long> = emptyMap(),
+    // Security
     val sandboxIsolationEnabled: Boolean = true,
     val sandboxMaxMemoryMb: Int = 256,
     val sandboxControlledFileAccess: Boolean = true,
@@ -153,29 +227,31 @@ data class PremiumPlanSpec(
 )
 
 object PremiumPricingCatalog {
-    const val MONTHLY_PRICE = "20,99 RON"
-    const val ANNUAL_PRICE = "199,99 RON"
-    const val LIFETIME_PRICE = "599,99 RON"
+    const val MONTHLY_PRICE = "15,99 RON"
+    const val ANNUAL_PRICE = "124,99 RON"
+    const val LIFETIME_PRICE = "649,99 RON"
 
     val plans = listOf(
         PremiumPlanSpec(
             id = "monthly",
             priceDisplay = MONTHLY_PRICE,
-            billingCycleRo = "/ lună",
-            billingCycleEn = "/ month"
+            billingCycleRo = "/lună",
+            billingCycleEn = "/month",
+            isHighlighted = true
         ),
         PremiumPlanSpec(
             id = "annual",
             priceDisplay = ANNUAL_PRICE,
-            billingCycleRo = "/ an",
-            billingCycleEn = "/ year",
-            isHighlighted = true
+            billingCycleRo = "/an",
+            billingCycleEn = "/year",
+            isHighlighted = false
         ),
         PremiumPlanSpec(
             id = "lifetime",
             priceDisplay = LIFETIME_PRICE,
-            billingCycleRo = "o singură plată",
-            billingCycleEn = "one-time"
+            billingCycleRo = "",
+            billingCycleEn = "",
+            isHighlighted = false
         )
     )
 }

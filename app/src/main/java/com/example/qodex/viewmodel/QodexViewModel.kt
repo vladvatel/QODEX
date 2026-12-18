@@ -103,6 +103,7 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun bootstrapWorkspace() {
         viewModelScope.launch {
+            val initialSettings = settingsRepo.settingsFlow.first()
             val defaultProject = fileRepo.ensureDemoProjectExists()
             val savedProjectId = settingsRepo.activeProjectIdFlow.first()
             val projects = fileRepo.listProjects()
@@ -113,9 +114,10 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
                     isLoading = false,
                     projects = projects,
                     activeProject = active,
+                    isTerminalVisible = initialSettings.terminalVisibleByDefault,
                     terminalEntries = listOf(
                         TerminalEntry(
-                            text = "QODEX Local Shell v1.0 • Offline Mode (${active.name})",
+                            text = "QODEX Local Shell v1.0 • ${active.name}",
                             type = TerminalEntryType.INFO
                         ),
                         TerminalEntry(
@@ -135,13 +137,21 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
         val tabs = mutableListOf<EditorTab>()
 
         if (openDefaultDemoTabs) {
-            val preferredFiles = listOf("main.py", "test.py", "config.json")
+            val preferredFiles = settingsRepo.settingsFlow.first().defaultOpenFiles
             val allFiles = fileRepo.getAllProjectFiles(project.rootPath)
-            preferredFiles.forEach { targetName ->
-                val found = allFiles.firstOrNull { it.name == targetName }
-                if (found != null) {
+            val rootFile = File(project.rootPath)
+            val openedPaths = mutableSetOf<String>()
+
+            preferredFiles.forEach { targetSpec ->
+                val cleanSpec = targetSpec.trim().replace('\\', '/')
+                if (cleanSpec.isEmpty()) return@forEach
+                val found = allFiles.firstOrNull { f ->
+                    val rel = f.relativeTo(rootFile).path.replace('\\', '/')
+                    rel.equals(cleanSpec, ignoreCase = true) || f.name.equals(cleanSpec, ignoreCase = true)
+                }
+                if (found != null && openedPaths.add(found.absolutePath)) {
                     val content = fileRepo.readFile(found.absolutePath).getOrDefault("")
-                    val rel = found.relativeTo(File(project.rootPath)).path.replace('\\', '/')
+                    val rel = found.relativeTo(rootFile).path.replace('\\', '/')
                     tabs.add(
                         EditorTab(
                             filePath = found.absolutePath,
@@ -157,7 +167,7 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
             if (tabs.isEmpty() && allFiles.isNotEmpty()) {
                 val first = allFiles.first()
                 val content = fileRepo.readFile(first.absolutePath).getOrDefault("")
-                val rel = first.relativeTo(File(project.rootPath)).path.replace('\\', '/')
+                val rel = first.relativeTo(rootFile).path.replace('\\', '/')
                 tabs.add(
                     EditorTab(
                         filePath = first.absolutePath,
@@ -919,6 +929,18 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
     fun updateSettings(transform: (IdeSettings) -> IdeSettings) {
         viewModelScope.launch {
             settingsRepo.updateSettings(transform)
+            refreshCompletions()
+        }
+    }
+
+    fun resetSettingsToDefaults() {
+        viewModelScope.launch {
+            settingsRepo.resetToDefaults()
+            showNotification(
+                if (settings.value.appLanguage == AppLanguage.RO) "Setările au fost resetate la valorile implicite."
+                else "Settings reset to defaults."
+            )
+            refreshCompletions()
         }
     }
 
@@ -954,12 +976,22 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun refreshCompletions() {
         val tab = _uiState.value.activeTab
-        if (tab == null || !settings.value.codeCompletionEnabled) {
+        val currentSettings = settings.value
+        if (tab == null || !currentSettings.codeCompletionEnabled) {
             _uiState.update { it.copy(completions = emptyList()) }
             return
         }
-        val suggestions = CodeCompletionEngine.suggest(tab.content, tab.selectionOffset, tab.language)
-        _uiState.update { it.copy(completions = suggestions) }
+        val prefix = CodeCompletionEngine.extractPrefix(tab.content, tab.selectionOffset)
+        val customItems = currentSettings.customCompletions
+            .filter { prefix.isEmpty() || it.label.contains(prefix, ignoreCase = true) }
+            .map { CompletionSuggestion(label = it.label, insertText = it.insertText, kind = "cmd") }
+
+        val builtInItems = if (currentSettings.useBuiltInLanguageCompletions) {
+            CodeCompletionEngine.suggest(tab.content, tab.selectionOffset, tab.language)
+        } else emptyList()
+
+        val merged = (customItems + builtInItems).distinctBy { it.label }.take(12)
+        _uiState.update { it.copy(completions = merged) }
     }
 
     private fun computeLineCol(text: String, offset: Int): Pair<Int, Int> {

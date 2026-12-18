@@ -73,6 +73,7 @@ fun RetractableTerminalPanel(
     onSubmitCommand: (String) -> Unit
 ) {
     val strings = LocalQodexStrings.current
+    val palette = LocalEditorPalette.current
     val fontFamily = when (settings.terminalFont) {
         EditorFontChoice.JETBRAINS_MONO -> JetBrainsMonoFontFamily
         EditorFontChoice.ROBOTO_MONO -> RobotoMonoFontFamily
@@ -80,9 +81,14 @@ fun RetractableTerminalPanel(
     var commandText by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(entries.size) {
-        if (entries.isNotEmpty()) {
-            listState.animateScrollToItem(entries.lastIndex)
+    val visibleEntries = remember(entries, settings.terminalShowExitCodes) {
+        if (settings.terminalShowExitCodes) entries
+        else entries.filter { it.type != TerminalEntryType.EXIT_CODE }
+    }
+
+    LaunchedEffect(visibleEntries.size) {
+        if (visibleEntries.isNotEmpty()) {
+            listState.animateScrollToItem(visibleEntries.lastIndex)
         }
     }
 
@@ -90,30 +96,29 @@ fun RetractableTerminalPanel(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(TerminalPalette.Background)
+                .background(palette.terminalBackground)
                 .testTag("terminal_panel")
         ) {
-            HorizontalDivider(color = TerminalPalette.Border, thickness = 1.dp)
+            HorizontalDivider(color = palette.panelBorder, thickness = 1.dp)
 
-            // Terminal Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(TerminalPalette.Header)
+                    .background(palette.terminalHeader)
                     .padding(horizontal = 10.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     imageVector = Icons.Default.Terminal,
                     contentDescription = null,
-                    tint = TerminalPalette.Prompt,
+                    tint = palette.terminalPrompt,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "${strings.terminalTitle} — $projectName",
                     style = MaterialTheme.typography.labelLarge,
-                    color = TerminalPalette.Command,
+                    color = palette.terminalCommand,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -125,7 +130,7 @@ fun RetractableTerminalPanel(
                     Icon(
                         imageVector = Icons.Default.DeleteSweep,
                         contentDescription = strings.clearTerminal,
-                        tint = TerminalPalette.Output,
+                        tint = palette.terminalOutput,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -136,32 +141,31 @@ fun RetractableTerminalPanel(
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowDown,
                         contentDescription = strings.hideTerminal,
-                        tint = TerminalPalette.Output
+                        tint = palette.terminalOutput
                     )
                 }
             }
 
-            // Terminal Output
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(145.dp)
+                    .height(settings.terminalHeightDp.dp)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                items(entries, key = { it.id }) { entry ->
+                items(visibleEntries, key = { it.id }) { entry ->
                     val textColor = when (entry.type) {
-                        TerminalEntryType.COMMAND -> TerminalPalette.Command
-                        TerminalEntryType.OUTPUT -> TerminalPalette.Output
-                        TerminalEntryType.ERROR -> TerminalPalette.Error
+                        TerminalEntryType.COMMAND -> palette.terminalCommand
+                        TerminalEntryType.OUTPUT -> palette.terminalOutput
+                        TerminalEntryType.ERROR -> palette.terminalError
                         TerminalEntryType.INFO -> TerminalPalette.Info
                         TerminalEntryType.EXIT_CODE ->
                             if ((entry.exitCode ?: 0) == 0) TerminalPalette.ExitSuccess
                             else TerminalPalette.ExitNonZero
                     }
                     val display = if (entry.type == TerminalEntryType.COMMAND) {
-                        "qodex@offline:~$ ${entry.text}"
+                        "${settings.terminalPromptPrefix} ${entry.text}"
                     } else {
                         entry.text
                     }
@@ -178,22 +182,21 @@ fun RetractableTerminalPanel(
                 }
             }
 
-            // Terminal Prompt Input
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(TerminalPalette.Header)
-                    .border(1.dp, TerminalPalette.Border, RoundedCornerShape(0.dp))
+                    .background(palette.terminalHeader)
+                    .border(1.dp, palette.panelBorder, RoundedCornerShape(0.dp))
                     .padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "$ ",
+                    text = "${settings.terminalPromptPrefix} ",
                     style = TextStyle(
                         fontFamily = fontFamily,
                         fontSize = settings.terminalFontSizeSp.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TerminalPalette.Prompt
+                        color = palette.terminalPrompt
                     )
                 )
                 Box(modifier = Modifier.weight(1f)) {
@@ -203,7 +206,7 @@ fun RetractableTerminalPanel(
                             style = TextStyle(
                                 fontFamily = fontFamily,
                                 fontSize = settings.terminalFontSizeSp.sp,
-                                color = TerminalPalette.Output.copy(alpha = 0.5f)
+                                color = palette.terminalOutput.copy(alpha = 0.5f)
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -216,9 +219,9 @@ fun RetractableTerminalPanel(
                         textStyle = TextStyle(
                             fontFamily = fontFamily,
                             fontSize = settings.terminalFontSizeSp.sp,
-                            color = TerminalPalette.Command
+                            color = palette.terminalCommand
                         ),
-                        cursorBrush = SolidColor(TerminalPalette.Prompt),
+                        cursorBrush = SolidColor(palette.terminalPrompt),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(
                             onSend = {
@@ -241,7 +244,7 @@ fun RetractableTerminalPanel(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Send,
                         contentDescription = strings.sendCommand,
-                        tint = TerminalPalette.Prompt,
+                        tint = palette.terminalPrompt,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -253,10 +256,12 @@ fun RetractableTerminalPanel(
 @Composable
 fun IdeStatusBar(
     activeTab: EditorTab?,
-    autoSaveEnabled: Boolean,
+    settings: IdeSettings,
     isTerminalVisible: Boolean,
     onToggleTerminal: () -> Unit
 ) {
+    if (!settings.showStatusBar) return
+
     val palette = LocalEditorPalette.current
     val strings = LocalQodexStrings.current
 
@@ -270,55 +275,66 @@ fun IdeStatusBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Terminal reopen/toggle pill
-        Row(
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(6.dp))
-                .clickable(onClick = onToggleTerminal)
-                .padding(horizontal = 6.dp, vertical = 2.dp)
-                .testTag("status_terminal_toggle"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(
-                imageVector = if (isTerminalVisible) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
-                contentDescription = if (isTerminalVisible) strings.hideTerminal else strings.showTerminal,
-                tint = palette.statusBarText,
-                modifier = Modifier.size(16.dp)
-            )
-            Text(
-                text = strings.terminalTitle,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = palette.statusBarText
-            )
+        if (settings.showStatusTerminalToggle) {
+            Row(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onToggleTerminal)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .testTag("status_terminal_toggle"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = if (isTerminalVisible) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
+                    contentDescription = if (isTerminalVisible) strings.hideTerminal else strings.showTerminal,
+                    tint = palette.statusBarText,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = strings.terminalTitle,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = palette.statusBarText
+                )
+            }
         }
 
-        Text(
-            text = activeTab?.relativePath ?: "—",
-            style = MaterialTheme.typography.labelSmall,
-            color = palette.statusBarText,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+        if (settings.showStatusFilePath) {
+            Text(
+                text = activeTab?.relativePath ?: "—",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.statusBarText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        } else {
+            Spacer(modifier = Modifier.weight(1f))
+        }
 
         if (activeTab != null) {
-            Text(
-                text = activeTab.language.displayName,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = palette.statusBarText
-            )
-            Text(
-                text = strings.lineColFormat(activeTab.cursorLine, activeTab.cursorColumn),
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.statusBarText
-            )
-            Text(
-                text = if (activeTab.isDirty) strings.unsavedLabel else if (autoSaveEnabled) strings.autoSaveOn else strings.savedLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.statusBarText
-            )
+            if (settings.showStatusLanguage) {
+                Text(
+                    text = activeTab.language.displayName,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = palette.statusBarText
+                )
+            }
+            if (settings.showStatusCursorPos) {
+                Text(
+                    text = strings.lineColFormat(activeTab.cursorLine, activeTab.cursorColumn),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.statusBarText
+                )
+            }
+            if (settings.showStatusSaveState) {
+                Text(
+                    text = if (activeTab.isDirty) strings.unsavedLabel else if (settings.autoSaveEnabled) strings.autoSaveOn else strings.savedLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.statusBarText
+                )
+            }
         }
     }
 }

@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +39,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.qodex.model.AppLanguage
+import com.example.qodex.model.FileNode
 import com.example.qodex.model.IssueSeverity
 import com.example.qodex.ui.components.CodeEditorArea
 import com.example.qodex.ui.components.EditorActionToolbar
@@ -80,7 +82,8 @@ fun QodexApp(
 
     QodexTheme(
         themeId = settings.themeId,
-        appLanguage = settings.appLanguage
+        appLanguage = settings.appLanguage,
+        colorOverrides = settings.colorOverrides
     ) {
         val palette = LocalEditorPalette.current
 
@@ -125,8 +128,10 @@ fun QodexApp(
                                 .fillMaxSize()
                                 .background(palette.editorBackground)
                         ) {
+                            val activeTab = uiState.activeTab
                             QodexTopBar(
                                 projectName = uiState.activeProject?.name ?: "QODEX",
+                                activeLanguageName = activeTab?.language?.displayName ?: "Text",
                                 appLanguage = settings.appLanguage,
                                 onOpenExplorer = { scope.launch { drawerState.open() } },
                                 onOpenSearch = { viewModel.setProjectSearchModalVisible(true) },
@@ -144,9 +149,9 @@ fun QodexApp(
 
                             val errorCount = uiState.diagnostics.count { it.severity == IssueSeverity.ERROR }
                             val warningCount = uiState.diagnostics.count { it.severity == IssueSeverity.WARNING }
-                            val activeTab = uiState.activeTab
 
                             EditorActionToolbar(
+                                settings = settings,
                                 errorCount = errorCount,
                                 warningCount = warningCount,
                                 canUndo = activeTab?.undoStack?.isNotEmpty() == true,
@@ -168,6 +173,7 @@ fun QodexApp(
                             OpenFileTabStrip(
                                 tabs = uiState.openTabs,
                                 activeIndex = uiState.activeTabIndex,
+                                settings = settings,
                                 onSelectTab = viewModel::selectTab,
                                 onCloseTab = viewModel::closeTab
                             )
@@ -208,7 +214,7 @@ fun QodexApp(
 
                             IdeStatusBar(
                                 activeTab = activeTab,
-                                autoSaveEnabled = settings.autoSaveEnabled,
+                                settings = settings,
                                 isTerminalVisible = uiState.isTerminalVisible,
                                 onToggleTerminal = viewModel::toggleTerminalVisibility
                             )
@@ -217,8 +223,12 @@ fun QodexApp(
                 }
 
                 composable(QodexRoutes.ROUTE_SETTINGS) {
+                    val activeProjectFiles = remember(uiState.fileTree) {
+                        flattenProjectFiles(uiState.fileTree)
+                    }
                     SettingsScreen(
                         settings = settings,
+                        activeProjectFiles = activeProjectFiles,
                         onBack = { navController.popBackStack() },
                         onUpdateSettings = viewModel::updateSettings,
                         onSelectTheme = { theme ->
@@ -229,7 +239,8 @@ fun QodexApp(
                         onSelectLanguage = viewModel::updateAppLanguage,
                         onOpenLanguages = { navController.navigate(QodexRoutes.ROUTE_LANGUAGES) },
                         onOpenPremium = { navController.navigate(QodexRoutes.ROUTE_PREMIUM) },
-                        onOpenProfiles = { viewModel.setDeveloperProfilesModalVisible(true) }
+                        onOpenProfiles = { viewModel.setDeveloperProfilesModalVisible(true) },
+                        onResetDefaults = viewModel::resetSettingsToDefaults
                     )
                 }
 
@@ -357,4 +368,16 @@ fun QodexApp(
             }
         }
     }
+}
+
+private fun flattenProjectFiles(nodes: List<FileNode>): List<String> {
+    val result = mutableListOf<String>()
+    nodes.forEach { node ->
+        if (node.isDirectory) {
+            result.addAll(flattenProjectFiles(node.children))
+        } else {
+            result.add(node.relativePath)
+        }
+    }
+    return result
 }

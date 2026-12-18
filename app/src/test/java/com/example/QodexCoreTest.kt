@@ -9,6 +9,7 @@ import com.example.qodex.engine.RuntimeEngineRegistry
 import com.example.qodex.engine.RuntimeExecutionResult
 import com.example.qodex.engine.StaticCodeAnalyzer
 import com.example.qodex.model.CodeLanguage
+import com.example.qodex.model.DefaultIdePresets
 import com.example.qodex.model.IdeSettings
 import com.example.qodex.model.IdeThemeId
 import com.example.qodex.model.IssueSeverity
@@ -48,7 +49,10 @@ class QodexCoreTest {
         assertTrue("main.py missing", "main.py" in files)
         assertTrue("test.py missing", "test.py" in files)
         assertTrue("config.json missing", "config.json" in files)
+        assertTrue("metadata.json missing", "metadata.json" in files)
         assertTrue("index.html missing", "index.html" in files)
+        assertEquals(listOf("main.py", "test.py", "config.json"), DefaultIdePresets.defaultOpenFiles)
+        assertEquals(15, DefaultIdePresets.MAX_EXTRA_DEFAULT_FILES)
     }
 
     @Test
@@ -88,8 +92,15 @@ class QodexCoreTest {
         assertTrue(IdeThemeId.PREMIUM_NEON.isPremium)
         assertEquals("Premium Neon", IdeThemeId.PREMIUM_NEON.displayName)
         assertEquals(10, RuntimeEngineRegistry.catalog.size)
-        assertEquals("20,99 RON", PremiumPricingCatalog.MONTHLY_PRICE)
-        assertEquals("199,99 RON", PremiumPricingCatalog.ANNUAL_PRICE)
-        assertEquals("599,99 RON", PremiumPricingCatalog.LIFETIME_PRICE)
+        assertEquals("15,99 RON", PremiumPricingCatalog.MONTHLY_PRICE)
+        assertEquals("124,99 RON", PremiumPricingCatalog.ANNUAL_PRICE)
+        assertEquals("649,99 RON", PremiumPricingCatalog.LIFETIME_PRICE)
+        val monthly = PremiumPricingCatalog.plans.first { it.id == "monthly" }
+        val annual = PremiumPricingCatalog.plans.first { it.id == "annual" }
+        val lifetime = PremiumPricingCatalog.plans.first { it.id == "lifetime" }
+        assertTrue(monthly.isHighlighted)
+        assertFalse(annual.isHighlighted)
+        assertEquals("", lifetime.billingCycleRo)
+        assertEquals("", lifetime.billingCycleEn)
     }
 }

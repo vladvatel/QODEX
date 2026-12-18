@@ -188,7 +188,7 @@ fun PremiumScreen(
                     }
                 }
 
-                // 3 Plans: Monthly, Annual, Lifetime
+                // 3 Plans: Monthly (highlighted), Annual (Economisești ~35% badge), Lifetime
                 item {
                     PremiumPlanCard(
                         title = strings.planMonthlyTitle,
@@ -199,8 +199,8 @@ fun PremiumScreen(
                         else
                             "Access to Premium features during your monthly subscription.",
                         badgeText = null,
-                        buttonText = "Alege Premium Lunar",
-                        isHighlighted = false,
+                        buttonText = strings.chooseMonthly,
+                        isHighlighted = true,
                         buttonTestTag = "plan_monthly_button"
                     )
                 }
@@ -215,8 +215,8 @@ fun PremiumScreen(
                         else
                             "Full Premium access for one year with savings compared to monthly billing.",
                         badgeText = strings.annualSavingsBadge,
-                        buttonText = "Alege Premium Anual",
-                        isHighlighted = true,
+                        buttonText = strings.chooseAnnual,
+                        isHighlighted = false,
                         buttonTestTag = "plan_annual_button"
                     )
                 }
@@ -225,13 +225,13 @@ fun PremiumScreen(
                     PremiumPlanCard(
                         title = strings.planLifetimeTitle,
                         price = PremiumPricingCatalog.LIFETIME_PRICE,
-                        cycle = strings.oneTimePurchaseLabel,
+                        cycle = "",
                         description = if (appLanguage == AppLanguage.RO)
-                            "O singură achiziție. Acces permanent la beneficiile Premium ale versiunii QODEX cumpărate și la actualizările aferente produsului, conform condițiilor de utilizare."
+                            "Acces permanent la beneficiile Premium ale versiunii QODEX cumpărate și la actualizările aferente produsului, conform condițiilor de utilizare."
                         else
-                            "One-time purchase. Permanent access to Premium benefits of the purchased QODEX version and applicable updates per terms.",
+                            "Permanent access to Premium benefits of the purchased QODEX version and applicable updates per terms.",
                         badgeText = null,
-                        buttonText = "Cumpără definitiv",
+                        buttonText = strings.buyLifetime,
                         isHighlighted = false,
                         buttonTestTag = "plan_lifetime_button"
                     )
@@ -295,13 +295,14 @@ private fun PremiumPlanCard(
         if (badgeText != null) {
             Surface(
                 color = PremiumGold,
-                shape = RoundedCornerShape(999.dp)
+                shape = RoundedCornerShape(999.dp),
+                modifier = Modifier.border(1.dp, Color(0xFFEAB308), RoundedCornerShape(999.dp))
             ) {
                 Text(
                     text = badgeText,
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     color = Color.Black,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                 )
             }
         }
@@ -322,11 +323,13 @@ private fun PremiumPlanCard(
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     color = if (isHighlighted) PremiumGold else palette.accent
                 )
-                Text(
-                    text = cycle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.lineNumberText
-                )
+                if (cycle.isNotEmpty()) {
+                    Text(
+                        text = cycle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.lineNumberText
+                    )
+                }
             }
         }
 
