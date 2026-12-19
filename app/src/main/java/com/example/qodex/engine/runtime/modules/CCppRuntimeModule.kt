@@ -49,11 +49,13 @@ object CToolchainModule : LanguageToolchainModule {
         val ok = clang != null
         return RuntimeAvailabilityProbe(
             languageId = spec.id,
-            isAvailable = ok,
-            status = if (ok) RuntimeInstallStatus.ACTIVE else RuntimeInstallStatus.NOT_INSTALLED,
-            detailRo = if (ok) "Compilator C (Clang ARM64) pregătit." else "Neinstalat: necesită NDK + libqodex_clang.so + sysroot.",
-            detailEn = if (ok) "C compiler (Clang ARM64) ready." else "Not installed: requires NDK + libqodex_clang.so + sysroot.",
-            missingComponents = if (ok) emptyList() else listOf(CLANG_SO, "c_sysroot")
+            isAvailable = false,
+            status = if (ok) RuntimeInstallStatus.INTEGRATION_READY else RuntimeInstallStatus.NOT_INSTALLED,
+            detailRo = if (ok) "Compilator C detectat ($CLANG_SO), dar execuția necesită puntea JNI dlopen() activă."
+            else "Neinstalat: necesită NDK + libqodex_clang.so + sysroot.",
+            detailEn = if (ok) "C compiler detected ($CLANG_SO), but execution requires an active JNI dlopen() bridge."
+            else "Not installed: requires NDK + libqodex_clang.so + sysroot.",
+            missingComponents = if (ok) listOf("qodex_native_bridge JNI dlopen()") else listOf(CLANG_SO, "c_sysroot")
         )
     }
 
@@ -110,11 +112,13 @@ object CppToolchainModule : LanguageToolchainModule {
         val ok = clangpp != null
         return RuntimeAvailabilityProbe(
             languageId = spec.id,
-            isAvailable = ok,
-            status = if (ok) RuntimeInstallStatus.ACTIVE else RuntimeInstallStatus.NOT_INSTALLED,
-            detailRo = if (ok) "Compilator C++ (Clang++ ARM64) pregătit." else "Neinstalat: necesită NDK + libqodex_clangpp.so + libc++.",
-            detailEn = if (ok) "C++ compiler (Clang++ ARM64) ready." else "Not installed: requires NDK + libqodex_clangpp.so + libc++.",
-            missingComponents = if (ok) emptyList() else listOf(CLANGPP_SO, "libc++_shared.so")
+            isAvailable = false,
+            status = if (ok) RuntimeInstallStatus.INTEGRATION_READY else RuntimeInstallStatus.NOT_INSTALLED,
+            detailRo = if (ok) "Compilator C++ detectat ($CLANGPP_SO), dar execuția necesită puntea JNI dlopen() activă."
+            else "Neinstalat: necesită NDK + libqodex_clangpp.so + libc++.",
+            detailEn = if (ok) "C++ compiler detected ($CLANGPP_SO), but execution requires an active JNI dlopen() bridge."
+            else "Not installed: requires NDK + libqodex_clangpp.so + libc++.",
+            missingComponents = if (ok) listOf("qodex_native_bridge JNI dlopen()") else listOf(CLANGPP_SO, "libc++_shared.so")
         )
     }
 

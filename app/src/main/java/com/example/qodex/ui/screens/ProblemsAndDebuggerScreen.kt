@@ -80,7 +80,8 @@ fun ProblemsAndDebuggerScreen(
     onBack: () -> Unit,
     onJumpToIssue: (relativePath: String, line: Int) -> Unit,
     onPrepareDebug: () -> Unit,
-    onDebugAction: (String) -> Unit
+    onDebugAction: (String) -> Unit,
+    onContinueDebug: () -> Unit = { onDebugAction("Continue") }
 ) {
     val palette = LocalEditorPalette.current
     val strings = LocalQodexStrings.current
@@ -134,7 +135,7 @@ fun ProblemsAndDebuggerScreen(
                     openTabs = openTabs,
                     debuggerState = debuggerState,
                     appLanguage = appLanguage,
-                    onPrepareDebug = onPrepareDebug,
+                    onContinueDebug = onContinueDebug,
                     onDebugAction = onDebugAction
                 )
             }
@@ -244,7 +245,7 @@ private fun DebuggerSection(
     openTabs: List<EditorTab>,
     debuggerState: DebuggerState,
     appLanguage: AppLanguage,
-    onPrepareDebug: () -> Unit,
+    onContinueDebug: () -> Unit,
     onDebugAction: (String) -> Unit
 ) {
     val palette = LocalEditorPalette.current
@@ -299,7 +300,7 @@ private fun DebuggerSection(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(
-                        onClick = onPrepareDebug,
+                        onClick = onContinueDebug,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("debug_continue_button")

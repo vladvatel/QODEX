@@ -14,30 +14,20 @@ import java.io.File
 /**
  * Coordinates isolated build workspaces, timeout guards, and active execution cancellation.
  */
-class ExecutionCoordinator(private val context: Context) {
+class ExecutionCoordinator(
+    private val context: Context,
+    private val moduleProvider: (CodeLanguage) -> LanguageToolchainModule? = { RuntimeEngineRegistry.moduleFor(it) }
+) {
 
     val workspaceManager = BuildWorkspaceManager(context)
 
     private val _isExecuting = MutableStateFlow(false)
     val isExecuting: StateFlow<Boolean> = _isExecuting.asStateFlow()
 
+    @Volatile
     private var activeJob: Job? = null
 
     suspend fun execute(request: ExecutionRequest): RuntimeExecutionResult {
-        val projectRoot = File(request.absolutePath).parentFile?.absolutePath ?: context.filesDir.absolutePath
-        val module = RuntimeEngineRegistry.moduleFor(request.language)
-        val langId = module?.spec?.id ?: request.language.name.lowercase()
-        val buildWorkspace = workspaceManager.workspaceFor(request.projectId, langId)
-
-        val sandbox = ExecutionSandboxConfig(
-            isolated = request.settings.sandboxIsolationEnabled,
-            maxMemoryMb = request.settings.sandboxMaxMemoryMb,
-            controlledFileAccess = request.settings.sandboxControlledFileAccess,
-            restrictNetwork = request.settings.sandboxRestrictNetwork,
-            projectRootPath = projectRoot,
-            buildWorkspacePath = buildWorkspace.absolutePath
-        )
-
         if (request.language == CodeLanguage.JSON) {
             return RuntimeExecutionResult.RuntimeUnavailable(
                 languageName = request.language.displayName,
@@ -48,6 +38,7 @@ class ExecutionCoordinator(private val context: Context) {
             )
         }
 
+        val module = moduleProvider(request.language)
         if (module == null) {
             return RuntimeExecutionResult.RuntimeUnavailable(
                 languageName = request.language.displayName,
@@ -58,24 +49,40 @@ class ExecutionCoordinator(private val context: Context) {
             )
         }
 
-        activeJob = currentCoroutineContext()[Job]
+        val projectRoot = request.projectRootPath
+            .takeIf { it.isNotBlank() }
+            ?: File(request.absolutePath).parentFile?.absolutePath
+            ?: context.filesDir.absolutePath
+        val buildWorkspace = workspaceManager.workspaceFor(request.projectId, module.spec.id)
+
+        val sandbox = ExecutionSandboxConfig(
+            isolated = request.settings.sandboxIsolationEnabled,
+            maxMemoryMb = request.settings.sandboxMaxMemoryMb,
+            controlledFileAccess = request.settings.sandboxControlledFileAccess,
+            restrictNetwork = request.settings.sandboxRestrictNetwork,
+            projectRootPath = projectRoot,
+            buildWorkspacePath = buildWorkspace.absolutePath
+        )
+
+        val myJob = currentCoroutineContext()[Job]
+        activeJob = myJob
         _isExecuting.value = true
         return try {
             module.prepareAndExecute(context, request, sandbox)
-        } catch (_: CancellationException) {
-            RuntimeExecutionResult.Cancelled(
-                languageName = request.language.displayName,
-                commandText = module.buildCommandPreview(request)
-            )
+        } catch (ce: CancellationException) {
+            throw ce
         } finally {
-            activeJob = null
-            _isExecuting.value = false
+            if (activeJob === myJob) {
+                activeJob = null
+                _isExecuting.value = false
+            }
         }
     }
 
     fun stopActiveExecution() {
-        activeJob?.cancel()
+        val jobToStop = activeJob
         activeJob = null
         _isExecuting.value = false
+        jobToStop?.cancel()
     }
 }

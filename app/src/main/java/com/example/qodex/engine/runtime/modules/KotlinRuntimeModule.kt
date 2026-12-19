@@ -45,9 +45,12 @@ object KotlinRuntimeModule : LanguageToolchainModule {
             languageId = spec.id,
             isAvailable = false,
             status = if (hasKotlinc) RuntimeInstallStatus.INTEGRATION_READY else RuntimeInstallStatus.NOT_INSTALLED,
-            detailRo = "Neinstalat: necesită kotlin-compiler-embeddable și D8 în Android Studio.",
-            detailEn = "Not installed: requires kotlin-compiler-embeddable and D8 in Android Studio.",
-            missingComponents = listOf("kotlin-compiler-embeddable", "D8 Dexer", "kotlin-stdlib jar")
+            detailRo = if (hasKotlinc) "Compilator Kotlin detectat; necesită D8 dexer și runner izolat."
+            else "Neinstalat: necesită kotlin-compiler-embeddable și D8 în Android Studio.",
+            detailEn = if (hasKotlinc) "Kotlin compiler detected; requires D8 dexer and isolated runner."
+            else "Not installed: requires kotlin-compiler-embeddable and D8 in Android Studio.",
+            missingComponents = if (hasKotlinc) listOf("D8 Dexer", "ART Runner")
+            else listOf("kotlin-compiler-embeddable", "D8 Dexer", "kotlin-stdlib jar")
         )
     }
 

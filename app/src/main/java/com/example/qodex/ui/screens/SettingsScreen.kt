@@ -56,6 +56,7 @@ import com.example.qodex.model.IdeThemeId
 import com.example.qodex.model.LocalQodexStrings
 import com.example.ui.theme.LocalEditorPalette
 import com.example.ui.theme.PremiumGold
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -192,7 +193,7 @@ fun SettingsScreen(
                         )
 
                         Text(
-                            text = "${strings.lineSpacingLabel}: ${String.format("%.2f", settings.lineHeightMultiplier)}x",
+                            text = "${strings.lineSpacingLabel}: ${String.format(Locale.US, "%.2f", settings.lineHeightMultiplier)}x",
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.editorText
                         )
@@ -359,12 +360,18 @@ fun SettingsScreen(
                         SettingsSwitchRow(
                             label = strings.sandboxIsolationLabel,
                             checked = settings.sandboxIsolationEnabled,
-                            onCheckedChange = { v -> onUpdateSettings { it.copy(sandboxIsolationEnabled = v) } }
+                            onCheckedChange = { v -> onUpdateSettings { it.copy(sandboxIsolationEnabled = v) } },
+                            subtitle = strings.sandboxIsolationSubtitle
                         )
                         Text(
                             text = "${strings.resourceLimitsLabel}: ${settings.sandboxMaxMemoryMb} MB",
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.editorText
+                        )
+                        Text(
+                            text = strings.resourceLimitsSubtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.lineNumberText
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(128, 256, 512).forEach { mb ->
@@ -378,12 +385,14 @@ fun SettingsScreen(
                         SettingsSwitchRow(
                             label = strings.controlledAccessLabel,
                             checked = settings.sandboxControlledFileAccess,
-                            onCheckedChange = { v -> onUpdateSettings { it.copy(sandboxControlledFileAccess = v) } }
+                            onCheckedChange = { v -> onUpdateSettings { it.copy(sandboxControlledFileAccess = v) } },
+                            subtitle = strings.controlledAccessSubtitle
                         )
                         SettingsSwitchRow(
                             label = strings.networkRestrictionLabel,
                             checked = settings.sandboxRestrictNetwork,
-                            onCheckedChange = { v -> onUpdateSettings { it.copy(sandboxRestrictNetwork = v) } }
+                            onCheckedChange = { v -> onUpdateSettings { it.copy(sandboxRestrictNetwork = v) } },
+                            subtitle = strings.networkRestrictionSubtitle
                         )
                     }
                 }

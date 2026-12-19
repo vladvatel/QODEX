@@ -1,9 +1,16 @@
 package com.example.ui.theme
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import com.example.qodex.model.AppLanguage
 import com.example.qodex.model.EditorThemePalette
 import com.example.qodex.model.IdeThemeId
@@ -13,6 +20,12 @@ import com.example.qodex.model.stringsFor
 
 val LocalEditorPalette = staticCompositionLocalOf {
     IdeThemeRegistry.getPalette(IdeThemeId.FREE_DARK)
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable
@@ -25,6 +38,16 @@ fun QodexTheme(
     val safeThemeId = if (themeId.isPremium) IdeThemeId.FREE_DARK else themeId
     val palette: EditorThemePalette = IdeThemeRegistry.getPalette(safeThemeId, colorOverrides)
     val strings = stringsFor(appLanguage)
+    val view = LocalView.current
+
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = view.context.findActivity()?.window ?: return@SideEffect
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = palette.panelBackground.luminance() > 0.5f
+            controller.isAppearanceLightNavigationBars = palette.statusBarBackground.luminance() > 0.5f
+        }
+    }
 
     CompositionLocalProvider(
         LocalEditorPalette provides palette,

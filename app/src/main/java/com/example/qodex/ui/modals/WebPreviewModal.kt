@@ -174,11 +174,7 @@ fun WebPreviewModal(
                         modifier = frameModifier,
                         factory = { ctx ->
                             WebView(ctx).apply {
-                                settings.javaScriptEnabled = true
-                                settings.domStorageEnabled = false
-                                settings.allowFileAccess = true
-                                settings.allowContentAccess = false
-                                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                configurePreviewWebSettings(settings)
                                 webViewClient = WebViewClient()
                                 webChromeClient = object : WebChromeClient() {
                                     override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
@@ -188,26 +184,20 @@ fun WebPreviewModal(
                                         return true
                                     }
                                 }
-                                loadDataWithBaseURL(
-                                    payload.baseUrl,
-                                    payload.htmlContent,
-                                    "text/html",
-                                    "UTF-8",
-                                    null
-                                )
                             }
                         },
                         update = { webView ->
-                            if (webView.tag != reloadNonce to payload.htmlContent) {
-                                webView.tag = reloadNonce to payload.htmlContent
-                                webView.loadDataWithBaseURL(
-                                    payload.baseUrl,
-                                    payload.htmlContent,
-                                    "text/html",
-                                    "UTF-8",
-                                    null
-                                )
-                            }
+                            val key = Triple(reloadNonce, payload.baseUrl, payload.htmlContent)
+                            loadPreviewContentIfChanged(
+                                webView = webView,
+                                loadKey = key,
+                                baseUrl = payload.baseUrl,
+                                htmlContent = payload.htmlContent
+                            )
+                        },
+                        onRelease = { webView ->
+                            webView.stopLoading()
+                            webView.destroy()
                         }
                     )
                 }
@@ -254,4 +244,34 @@ fun WebPreviewModal(
             }
         }
     }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Suppress("DEPRECATION")
+internal fun configurePreviewWebSettings(settings: WebSettings) {
+    settings.javaScriptEnabled = true
+    settings.domStorageEnabled = false
+    settings.allowFileAccess = false
+    settings.allowContentAccess = false
+    settings.allowFileAccessFromFileURLs = false
+    settings.allowUniversalAccessFromFileURLs = false
+    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+}
+
+internal fun loadPreviewContentIfChanged(
+    webView: WebView,
+    loadKey: Any,
+    baseUrl: String,
+    htmlContent: String
+): Boolean {
+    if (webView.tag == loadKey) return false
+    webView.tag = loadKey
+    webView.loadDataWithBaseURL(
+        baseUrl,
+        htmlContent,
+        "text/html",
+        "UTF-8",
+        null
+    )
+    return true
 }

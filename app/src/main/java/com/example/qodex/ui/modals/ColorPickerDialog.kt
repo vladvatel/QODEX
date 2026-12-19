@@ -88,6 +88,7 @@ fun ColorPickerDialog(
     var hexText by remember(targetKey, initialArgb) {
         mutableStateOf(String.format("#%02X%02X%02X", (initialArgb shr 16) and 0xFF, (initialArgb shr 8) and 0xFF, initialArgb and 0xFF))
     }
+    var hexError by remember(targetKey, initialArgb) { mutableStateOf(false) }
 
     val previewColor = Color(red = red, green = green, blue = blue, alpha = 255)
     val title = if (appLanguage == AppLanguage.RO) targetKey.labelRo else targetKey.labelEn
@@ -97,6 +98,7 @@ fun ColorPickerDialog(
         green = g.coerceIn(0, 255)
         blue = b.coerceIn(0, 255)
         hexText = String.format("#%02X%02X%02X", red, green, blue)
+        hexError = false
     }
 
     AlertDialog(
@@ -126,18 +128,29 @@ fun ColorPickerDialog(
                     OutlinedTextField(
                         value = hexText,
                         onValueChange = { raw ->
-                            hexText = raw.uppercase().take(7)
-                            val clean = hexText.removePrefix("#")
-                            if (clean.length == 6) {
-                                clean.toIntOrNull(16)?.let { rgb ->
-                                    red = (rgb shr 16) and 0xFF
-                                    green = (rgb shr 8) and 0xFF
-                                    blue = rgb and 0xFF
-                                }
+                            val sanitized = sanitizeHexInput(raw)
+                            hexText = sanitized
+                            val parsed = parseValidHexRgb(sanitized)
+                            if (parsed != null) {
+                                red = (parsed shr 16) and 0xFF
+                                green = (parsed shr 8) and 0xFF
+                                blue = parsed and 0xFF
+                                hexError = false
+                            } else {
+                                hexError = true
                             }
                         },
                         singleLine = true,
+                        isError = hexError,
                         label = { Text("HEX (#RRGGBB)") },
+                        supportingText = if (hexError) {
+                            {
+                                Text(
+                                    if (appLanguage == AppLanguage.RO) "Format invalid (ex: #1A2B3C)"
+                                    else "Invalid format (e.g. #1A2B3C)"
+                                )
+                            }
+                        } else null,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("color_hex_input")
@@ -213,6 +226,7 @@ fun ColorPickerDialog(
                     val argbLong = (0xFF000000L or ((red.toLong() and 0xFF) shl 16) or ((green.toLong() and 0xFF) shl 8) or (blue.toLong() and 0xFF))
                     onConfirm(argbLong)
                 },
+                enabled = !hexError,
                 modifier = Modifier.testTag("confirm_color_button")
             ) {
                 Text(strings.confirm)
@@ -262,4 +276,24 @@ private fun RgbChannelSlider(
             modifier = Modifier.width(30.dp)
         )
     }
+}
+
+private val STRICT_HEX_REGEX = Regex("^#?[0-9A-Fa-f]{6}$")
+
+internal fun sanitizeHexInput(raw: String): String {
+    val filtered = buildString {
+        raw.forEach { ch ->
+            when {
+                ch == '#' && isEmpty() -> append('#')
+                ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F' -> append(ch.uppercaseChar())
+            }
+        }
+    }
+    val maxLen = if (filtered.startsWith("#")) 7 else 6
+    return filtered.take(maxLen)
+}
+
+internal fun parseValidHexRgb(input: String): Int? {
+    if (!STRICT_HEX_REGEX.matches(input)) return null
+    return input.removePrefix("#").toIntOrNull(16)
 }

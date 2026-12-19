@@ -1,21 +1,30 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Preserve line numbers for stack traces while obscuring source filenames
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# AndroidX JavaScriptEngine (uses Chromium/WebView IPC & annotations)
+-keep class androidx.javascriptengine.** { *; }
+-dontwarn androidx.javascriptengine.**
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# DataStore preferences (protobuf / reflection internals)
+-keepclassmembers class * extends androidx.datastore.preferences.protobuf.GeneratedMessageLite {
+    <fields>;
+}
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# JNI bridge placeholder contract (when nativeLibraryDir .so is linked)
+-keepclasseswithmembernames class com.example.qodex.engine.runtime.QodexNativeBridge {
+    native <methods>;
+}
+
+# Optional third-party compilers probed reflectively via Class.forName
+-dontwarn com.chaquo.python.**
+-dontwarn org.eclipse.jdt.**
+-dontwarn org.jetbrains.kotlin.cli.**
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**
+
+# Keep enum values for DataStore / theme / language serialization by name
+-keepclassmembers enum com.example.qodex.model.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}

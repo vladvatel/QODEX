@@ -102,7 +102,7 @@ fun QodexApp(
 
                     ModalNavigationDrawer(
                         drawerState = drawerState,
-                        gesturesEnabled = drawerState.isOpen,
+                        gesturesEnabled = true,
                         drawerContent = {
                             ProjectExplorerDrawerContent(
                                 projects = uiState.projects,
@@ -199,7 +199,9 @@ fun QodexApp(
                                 onReplaceAll = viewModel::replaceAllInFile,
                                 onCloseFindReplace = { viewModel.toggleFindReplaceBar(false) },
                                 onOpenExplorer = { scope.launch { drawerState.open() } },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f),
+                                scrollToLineRequest = uiState.scrollToLineRequest,
+                                onScrollRequestHandled = viewModel::clearScrollToLineRequest
                             )
 
                             RetractableTerminalPanel(
@@ -275,7 +277,8 @@ fun QodexApp(
                             navController.popBackStack()
                         },
                         onPrepareDebug = viewModel::prepareDebugSession,
-                        onDebugAction = viewModel::triggerDebuggerStep
+                        onDebugAction = viewModel::triggerDebuggerStep,
+                        onContinueDebug = { viewModel.triggerDebuggerStep("Continue") }
                     )
                 }
 

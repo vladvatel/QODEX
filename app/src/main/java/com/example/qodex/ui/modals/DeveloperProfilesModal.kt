@@ -1,7 +1,7 @@
 package com.example.qodex.ui.modals
 
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,9 +21,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AlternateEmail
-import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MusicNote
@@ -78,7 +78,7 @@ fun DeveloperProfilesModal(
             title = "WhatsApp",
             subtitle = "x.gd/vlad00",
             url = "https://x.gd/vlad00",
-            icon = Icons.Default.Chat,
+            icon = Icons.AutoMirrored.Filled.Chat,
             tag = "profile_whatsapp_card"
         ),
         DeveloperProfileLink(
@@ -156,7 +156,7 @@ fun DeveloperProfilesModal(
                                         if (isExternal) {
                                             mod.clickable {
                                                 runCatching {
-                                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(item.url))
+                                                    val intent = Intent(Intent.ACTION_VIEW, item.url.toUri())
                                                     context.startActivity(intent)
                                                 }
                                             }

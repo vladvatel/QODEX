@@ -12,9 +12,15 @@ class BuildWorkspaceManager(private val context: Context) {
     fun rootBuildDir(): File = File(context.cacheDir, "qodex_builds").apply { mkdirs() }
 
     fun workspaceFor(projectId: String, languageId: String): File {
-        val safeProj = sanitizeSegment(projectId.ifBlank { "default" })
-        val safeLang = sanitizeSegment(languageId.ifBlank { "generic" })
-        return File(rootBuildDir(), "$safeProj/$safeLang").apply { mkdirs() }
+        val root = rootBuildDir()
+        val safeProj = sanitizeSegmentStrict(projectId.ifBlank { "default" })
+        val safeLang = sanitizeSegmentStrict(languageId.ifBlank { "generic" })
+        val target = File(root, "$safeProj/$safeLang")
+        require(isWithinDirectory(target, root) && target.canonicalPath != root.canonicalPath) {
+            "Build workspace escapes isolated root directory."
+        }
+        target.mkdirs()
+        return target
     }
 
     fun resolveOutputArtifact(
@@ -24,6 +30,7 @@ class BuildWorkspaceManager(private val context: Context) {
     ): File {
         val dir = workspaceFor(projectId, languageId)
         val cleanName = artifactName.replace('/', '_').replace('\\', '_').ifBlank { "out.bin" }
+        require(cleanName != "." && cleanName != "..") { "Invalid artifact name: $artifactName" }
         val target = File(dir, cleanName)
         require(isWithinDirectory(target, dir)) { "Artifact escapes isolated build workspace." }
         return target
@@ -41,13 +48,14 @@ class BuildWorkspaceManager(private val context: Context) {
     }
 
     fun clearWorkspace(projectId: String, languageId: String? = null) {
-        val safeProj = sanitizeSegment(projectId.ifBlank { "default" })
+        val root = rootBuildDir()
+        val safeProj = sanitizeSegmentStrict(projectId.ifBlank { "default" })
         val target = if (languageId == null) {
-            File(rootBuildDir(), safeProj)
+            File(root, safeProj)
         } else {
-            File(rootBuildDir(), "$safeProj/${sanitizeSegment(languageId)}")
+            File(root, "$safeProj/${sanitizeSegmentStrict(languageId)}")
         }
-        if (target.exists()) {
+        if (isWithinDirectory(target, root) && target.canonicalPath != root.canonicalPath && target.exists()) {
             target.deleteRecursively()
         }
     }
@@ -58,6 +66,11 @@ class BuildWorkspaceManager(private val context: Context) {
         return targetPath == rootPath || targetPath.startsWith(rootPath + File.separator)
     }
 
-    private fun sanitizeSegment(raw: String): String =
-        raw.replace(Regex("[^A-Za-z0-9._-]"), "_")
+    private fun sanitizeSegmentStrict(raw: String): String {
+        val sanitized = raw.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        require(sanitized.isNotBlank() && sanitized != "." && sanitized != "..") {
+            "Invalid workspace path segment: '$raw'"
+        }
+        return sanitized
+    }
 }

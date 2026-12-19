@@ -89,7 +89,7 @@ fun RetractableTerminalPanel(
         else entries.filter { it.type != TerminalEntryType.EXIT_CODE }
     }
 
-    LaunchedEffect(visibleEntries.size) {
+    LaunchedEffect(visibleEntries.lastOrNull()?.id) {
         if (visibleEntries.isNotEmpty()) {
             listState.animateScrollToItem(visibleEntries.lastIndex)
         }
@@ -346,7 +346,7 @@ fun IdeStatusBar(
             }
             if (settings.showStatusSaveState) {
                 Text(
-                    text = if (activeTab.isDirty) strings.unsavedLabel else if (settings.autoSaveEnabled) strings.autoSaveOn else strings.savedLabel,
+                    text = if (activeTab.isDirty) strings.unsavedLabel else strings.savedLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.statusBarText
                 )

@@ -11,6 +11,7 @@ import com.example.qodex.data.ZipProjectManager
 import com.example.qodex.engine.CodeCompletionEngine
 import com.example.qodex.engine.CodeFormatter
 import com.example.qodex.engine.CompletionSuggestion
+import com.example.qodex.engine.HtmlPreviewBundler
 import com.example.qodex.engine.RuntimeEngineRegistry
 import com.example.qodex.engine.StaticCodeAnalyzer
 import com.example.qodex.engine.runtime.ExecutionCoordinator
@@ -31,6 +32,8 @@ import com.example.qodex.model.LanguageRuntimeSpec
 import com.example.qodex.model.ProjectInfo
 import com.example.qodex.model.TerminalEntry
 import com.example.qodex.model.TerminalEntryType
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +44,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 data class NotificationBanner(
@@ -52,6 +56,12 @@ data class WebPreviewPayload(
     val title: String,
     val htmlContent: String,
     val baseUrl: String
+)
+
+data class ScrollToLineRequest(
+    val filePath: String,
+    val line: Int,
+    val nonce: Long
 )
 
 data class QodexUiState(
@@ -78,6 +88,7 @@ data class QodexUiState(
     val languages: List<LanguageRuntimeSpec> = RuntimeEngineRegistry.catalog,
     val languageProbes: Map<String, RuntimeAvailabilityProbe> = emptyMap(),
     val isExecuting: Boolean = false,
+    val scrollToLineRequest: ScrollToLineRequest? = null,
     val notification: NotificationBanner? = null
 ) {
     val activeTab: EditorTab?
@@ -100,9 +111,17 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(QodexUiState())
     val uiState: StateFlow<QodexUiState> = _uiState.asStateFlow()
 
-    private var autoSaveJob: Job? = null
+    private val autoSaveJobs = mutableMapOf<String, Job>()
+    private var diagnosticsJob: Job? = null
     private var notificationJob: Job? = null
     private var executionJob: Job? = null
+    private var scrollNonceCounter: Long = 0L
+    @Volatile
+    private var userStoppedRunId: Job? = null
+    @Volatile
+    private var workspaceLoadEpoch: Long = 0L
+    @Volatile
+    private var explicitProjectSelected: Boolean = false
 
     init {
         bootstrapWorkspace()
@@ -120,12 +139,24 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun bootstrapWorkspace() {
+        val initialEpoch = workspaceLoadEpoch
         viewModelScope.launch {
             val initialSettings = settingsRepo.settingsFlow.first()
             val defaultProject = fileRepo.ensureDemoProjectExists()
             val savedProjectId = settingsRepo.activeProjectIdFlow.first()
             val projects = fileRepo.listProjects()
             val active = projects.firstOrNull { it.id == savedProjectId } ?: defaultProject
+
+            if (explicitProjectSelected || workspaceLoadEpoch != initialEpoch) {
+                _uiState.update { state ->
+                    val mergedProjects = (state.projects + projects).distinctBy { it.id }
+                    state.copy(
+                        isLoading = state.activeProject == null,
+                        projects = mergedProjects
+                    )
+                }
+                return@launch
+            }
 
             _uiState.update {
                 it.copy(
@@ -145,11 +176,17 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 )
             }
-            loadProjectWorkspace(active, openDefaultDemoTabs = true)
+            loadProjectWorkspace(active, openDefaultDemoTabs = true, expectedEpoch = initialEpoch)
         }
     }
 
-    private suspend fun loadProjectWorkspace(project: ProjectInfo, openDefaultDemoTabs: Boolean) {
+    private suspend fun loadProjectWorkspace(
+        project: ProjectInfo,
+        openDefaultDemoTabs: Boolean,
+        expectedEpoch: Long = workspaceLoadEpoch
+    ) {
+        if (expectedEpoch != workspaceLoadEpoch) return
+        diagnosticsJob?.cancel()
         settingsRepo.setActiveProjectId(project.id)
         val tree = fileRepo.loadFileTree(project.rootPath)
         val tabs = mutableListOf<EditorTab>()
@@ -199,12 +236,15 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
+        if (expectedEpoch != workspaceLoadEpoch) return
         _uiState.update {
             it.copy(
+                isLoading = false,
                 activeProject = project,
                 fileTree = tree,
                 openTabs = tabs,
-                activeTabIndex = if (tabs.isNotEmpty()) 0 else -1
+                activeTabIndex = if (tabs.isNotEmpty()) 0 else -1,
+                diagnostics = emptyList()
             )
         }
         refreshDiagnostics()
@@ -212,9 +252,14 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectProject(project: ProjectInfo) {
+        explicitProjectSelected = true
+        val epoch = ++workspaceLoadEpoch
+        diagnosticsJob?.cancel()
         viewModelScope.launch {
             flushAllUnsavedTabs()
-            loadProjectWorkspace(project, openDefaultDemoTabs = true)
+            if (epoch != workspaceLoadEpoch) return@launch
+            loadProjectWorkspace(project, openDefaultDemoTabs = true, expectedEpoch = epoch)
+            if (epoch != workspaceLoadEpoch) return@launch
             showNotification(
                 if (settings.value.appLanguage == AppLanguage.RO) "Proiect deschis: ${project.name}"
                 else "Opened project: ${project.name}"
@@ -223,12 +268,17 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun createProject(name: String) {
+        explicitProjectSelected = true
+        val epoch = ++workspaceLoadEpoch
+        diagnosticsJob?.cancel()
         viewModelScope.launch {
             fileRepo.createProject(name).onSuccess { created ->
                 flushAllUnsavedTabs()
+                if (epoch != workspaceLoadEpoch) return@onSuccess
                 val updatedList = fileRepo.listProjects()
                 _uiState.update { it.copy(projects = updatedList) }
-                loadProjectWorkspace(created, openDefaultDemoTabs = true)
+                loadProjectWorkspace(created, openDefaultDemoTabs = true, expectedEpoch = epoch)
+                if (epoch != workspaceLoadEpoch) return@onSuccess
                 showNotification(
                     if (settings.value.appLanguage == AppLanguage.RO) "Proiect creat: ${created.name}"
                     else "Created project: ${created.name}"
@@ -243,16 +293,37 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
         val currentTabs = _uiState.value.openTabs
         val existingIdx = currentTabs.indexOfFirst { it.filePath == filePath }
         if (existingIdx >= 0) {
+            val previousTab = _uiState.value.activeTab
+            if (previousTab != null && previousTab.filePath != filePath && previousTab.isDirty) {
+                flushTabNow(previousTab.filePath, previousTab.content)
+            }
             _uiState.update { state ->
                 val updated = if (targetLine != null) {
                     state.openTabs.mapIndexed { i, t ->
-                        if (i == existingIdx) t.copy(cursorLine = targetLine, cursorColumn = 1) else t
+                        if (i == existingIdx) {
+                            val clampedLine = targetLine.coerceIn(1, lineCountOf(t.content))
+                            val offset = lineStartOffset(t.content, clampedLine)
+                            t.copy(cursorLine = clampedLine, cursorColumn = 1, selectionOffset = offset)
+                        } else t
                     }
                 } else state.openTabs
-                state.copy(openTabs = updated, activeTabIndex = existingIdx)
+                val scrollReq = targetLine?.let {
+                    val clamped = it.coerceIn(1, lineCountOf(updated[existingIdx].content))
+                    ScrollToLineRequest(filePath, clamped, ++scrollNonceCounter)
+                }
+                state.copy(
+                    openTabs = updated,
+                    activeTabIndex = existingIdx,
+                    scrollToLineRequest = scrollReq ?: state.scrollToLineRequest
+                )
             }
             refreshCompletions()
             return
+        }
+
+        val previousTab = _uiState.value.activeTab
+        if (previousTab != null && previousTab.isDirty) {
+            flushTabNow(previousTab.filePath, previousTab.content)
         }
 
         viewModelScope.launch {
@@ -260,6 +331,8 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
             fileRepo.readFile(filePath).onSuccess { text ->
                 val file = File(filePath)
                 val rel = file.relativeTo(File(projectRoot)).path.replace('\\', '/')
+                val clampedLine = (targetLine ?: 1).coerceIn(1, lineCountOf(text))
+                val startOffset = if (targetLine != null) lineStartOffset(text, clampedLine) else 0
                 val newTab = EditorTab(
                     filePath = filePath,
                     relativePath = rel,
@@ -267,12 +340,20 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
                     content = text,
                     savedContent = text,
                     language = CodeLanguage.fromFileName(file.name),
-                    cursorLine = targetLine ?: 1,
-                    cursorColumn = 1
+                    cursorLine = clampedLine,
+                    cursorColumn = 1,
+                    selectionOffset = startOffset
                 )
+                val scrollReq = targetLine?.let {
+                    ScrollToLineRequest(filePath, clampedLine, ++scrollNonceCounter)
+                }
                 _uiState.update {
                     val nextList = it.openTabs + newTab
-                    it.copy(openTabs = nextList, activeTabIndex = nextList.lastIndex)
+                    it.copy(
+                        openTabs = nextList,
+                        activeTabIndex = nextList.lastIndex,
+                        scrollToLineRequest = scrollReq ?: it.scrollToLineRequest
+                    )
                 }
                 refreshDiagnostics()
                 refreshCompletions()
@@ -282,8 +363,20 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun clearScrollToLineRequest(nonce: Long) {
+        _uiState.update { state ->
+            if (state.scrollToLineRequest?.nonce == nonce) state.copy(scrollToLineRequest = null) else state
+        }
+    }
+
     fun selectTab(index: Int) {
-        if (index !in _uiState.value.openTabs.indices) return
+        val currentTabs = _uiState.value.openTabs
+        if (index !in currentTabs.indices) return
+        val previousTab = _uiState.value.activeTab
+        val nextTab = currentTabs[index]
+        if (previousTab != null && previousTab.filePath != nextTab.filePath && previousTab.isDirty) {
+            flushTabNow(previousTab.filePath, previousTab.content)
+        }
         _uiState.update { it.copy(activeTabIndex = index) }
         refreshCompletions()
     }
@@ -419,40 +512,44 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveActiveFileNow() {
-        val idx = _uiState.value.activeTabIndex
         val tab = _uiState.value.activeTab ?: return
+        flushTabNow(tab.filePath, tab.content)
+    }
+
+    private fun flushTabNow(filePath: String, content: String) {
+        autoSaveJobs.remove(filePath)?.cancel()
         viewModelScope.launch {
-            fileRepo.writeFile(tab.filePath, tab.content).onSuccess {
-                _uiState.update { state ->
-                    state.copy(
-                        openTabs = state.openTabs.mapIndexed { i, t ->
-                            if (i == idx) t.copy(savedContent = t.content) else t
-                        }
-                    )
-                }
+            saveFileAndMarkClean(filePath, content)
+        }
+    }
+
+    private suspend fun saveFileAndMarkClean(filePath: String, content: String) {
+        fileRepo.writeFile(filePath, content).onSuccess {
+            _uiState.update { state ->
+                state.copy(
+                    openTabs = state.openTabs.map { t ->
+                        if (t.filePath == filePath && t.content == content) {
+                            t.copy(savedContent = content)
+                        } else t
+                    }
+                )
             }
         }
     }
 
     private fun scheduleAutoSave(filePath: String, content: String) {
-        autoSaveJob?.cancel()
-        autoSaveJob = viewModelScope.launch {
+        autoSaveJobs.remove(filePath)?.cancel()
+        val job = viewModelScope.launch {
             delay(500L)
-            fileRepo.writeFile(filePath, content).onSuccess {
-                _uiState.update { state ->
-                    state.copy(
-                        openTabs = state.openTabs.map { t ->
-                            if (t.filePath == filePath && t.content == content) {
-                                t.copy(savedContent = content)
-                            } else t
-                        }
-                    )
-                }
-            }
+            saveFileAndMarkClean(filePath, content)
+            autoSaveJobs.remove(filePath)
         }
+        autoSaveJobs[filePath] = job
     }
 
     private suspend fun flushAllUnsavedTabs() {
+        autoSaveJobs.values.forEach { it.cancel() }
+        autoSaveJobs.clear()
         _uiState.value.openTabs.filter { it.isDirty }.forEach { tab ->
             fileRepo.writeFile(tab.filePath, tab.content)
         }
@@ -603,10 +700,12 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
             )
             return
         }
-        saveActiveFileNow()
-        executionJob?.cancel()
+        autoSaveJobs.remove(tab.filePath)?.cancel()
+        val previousJob = executionJob
+        previousJob?.cancel()
 
         val projectId = _uiState.value.activeProject?.id ?: "default"
+        val projectRootPath = _uiState.value.activeProject?.rootPath.orEmpty()
         val isRo = settings.value.appLanguage == AppLanguage.RO
         val request = ExecutionRequest(
             projectId = projectId,
@@ -616,12 +715,16 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
             sourceCode = tab.content,
             language = tab.language,
             cliArgs = cliArgs,
-            settings = settings.value
+            settings = settings.value,
+            projectRootPath = projectRootPath
         )
 
-        executionJob = viewModelScope.launch {
+        var launchedJob: Job? = null
+        launchedJob = viewModelScope.launch {
             _uiState.update { it.copy(isExecuting = true) }
             try {
+                // Ensure the latest edits are written to disk before starting execution.
+                saveFileAndMarkClean(tab.filePath, tab.content)
                 when (val result = executionCoordinator.execute(request)) {
                     is RuntimeExecutionResult.OpenWebPreview -> {
                         openWebPreview(entryFilePath = result.entryFilePath)
@@ -713,27 +816,43 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     is RuntimeExecutionResult.Cancelled -> {
-                        _uiState.update { it.copy(isTerminalVisible = true) }
-                        appendTerminalEntries(
-                            TerminalEntry(text = result.commandText, type = TerminalEntryType.COMMAND),
-                            TerminalEntry(
-                                text = if (isRo) "Execuție oprită de utilizator (${result.languageName})."
-                                else "Execution stopped by user (${result.languageName}).",
-                                type = TerminalEntryType.INFO
-                            ),
-                            TerminalEntry(text = "exit code 130", type = TerminalEntryType.EXIT_CODE, exitCode = 130)
-                        )
+                        appendCancelledEntry(tab.relativePath, result.languageName, isRo)
                     }
                 }
+            } catch (ce: CancellationException) {
+                if (userStoppedRunId === launchedJob) {
+                    userStoppedRunId = null
+                    appendCancelledEntry(tab.relativePath, tab.language.displayName, isRo)
+                }
+                throw ce
             } finally {
-                _uiState.update { it.copy(isExecuting = false) }
+                if (executionJob === launchedJob) {
+                    executionJob = null
+                    _uiState.update { it.copy(isExecuting = false) }
+                }
             }
         }
+        executionJob = launchedJob
+    }
+
+    private fun appendCancelledEntry(relativePath: String, languageName: String, isRo: Boolean) {
+        _uiState.update { it.copy(isTerminalVisible = true) }
+        appendTerminalEntries(
+            TerminalEntry(text = "run $relativePath", type = TerminalEntryType.COMMAND),
+            TerminalEntry(
+                text = if (isRo) "Execuție oprită de utilizator ($languageName)."
+                else "Execution stopped by user ($languageName).",
+                type = TerminalEntryType.INFO
+            ),
+            TerminalEntry(text = "exit code 130", type = TerminalEntryType.EXIT_CODE, exitCode = 130)
+        )
     }
 
     fun stopExecution() {
+        val jobToStop = executionJob
+        userStoppedRunId = jobToStop
         executionCoordinator.stopActiveExecution()
-        executionJob?.cancel()
+        jobToStop?.cancel()
         executionJob = null
         _uiState.update { it.copy(isExecuting = false) }
     }
@@ -773,7 +892,9 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
 
     fun triggerDebuggerStep(actionName: String) {
         val current = _uiState.value.debuggerState
-        val nextLine = (current.currentLine ?: 1) + 1
+        val activeTab = _uiState.value.activeTab
+        val maxLine = activeTab?.let { lineCountOf(it.content) } ?: Int.MAX_VALUE
+        val nextLine = ((current.currentLine ?: 1) + 1).coerceIn(1, maxLine.coerceAtLeast(1))
         _uiState.update {
             it.copy(
                 debuggerState = current.copy(
@@ -788,63 +909,42 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openWebPreview(entryFilePath: String? = null) {
         val projectRoot = _uiState.value.activeProject?.rootPath ?: return
-        val allFiles = fileRepo.getAllProjectFiles(projectRoot)
+        val openTabsSnapshot = _uiState.value.openTabs
+        val activeTabSnapshot = _uiState.value.activeTab
 
-        val targetHtmlFile = entryFilePath
-            ?.let { File(it) }
-            ?.takeIf { it.exists() && CodeLanguage.fromFileName(it.name) == CodeLanguage.HTML }
-            ?: allFiles.firstOrNull { CodeLanguage.fromFileName(it.name) == CodeLanguage.HTML }
+        viewModelScope.launch {
+            val (title, bundledHtml) = withContext(Dispatchers.IO) {
+                val allFiles = fileRepo.getAllProjectFiles(projectRoot)
+                val targetHtmlFile = entryFilePath
+                    ?.let { File(it) }
+                    ?.takeIf { file ->
+                        isPathWithinRoot(file, File(projectRoot)) &&
+                            file.exists() &&
+                            CodeLanguage.fromFileName(file.name) == CodeLanguage.HTML
+                    }
+                    ?: activeTabSnapshot
+                        ?.takeIf { it.language == CodeLanguage.HTML }
+                        ?.let { File(it.filePath) }
+                    ?: allFiles.firstOrNull { CodeLanguage.fromFileName(it.name) == CodeLanguage.HTML }
 
-        val activeTab = _uiState.value.activeTab
-        val cssContent = if (activeTab?.language == CodeLanguage.CSS) {
-            activeTab.content
-        } else {
-            allFiles.firstOrNull { CodeLanguage.fromFileName(it.name) == CodeLanguage.CSS }
-                ?.let { runCatching { it.readText() }.getOrNull() } ?: ""
-        }
-
-        val jsContent = if (activeTab?.language == CodeLanguage.JAVASCRIPT) {
-            activeTab.content
-        } else {
-            allFiles.firstOrNull { CodeLanguage.fromFileName(it.name) == CodeLanguage.JAVASCRIPT }
-                ?.let { runCatching { it.readText() }.getOrNull() } ?: ""
-        }
-
-        val htmlBody = when {
-            activeTab?.language == CodeLanguage.HTML -> activeTab.content
-            targetHtmlFile != null -> runCatching { targetHtmlFile.readText() }.getOrDefault("")
-            else -> """
-                <!DOCTYPE html>
-                <html><head><style>$cssContent</style></head>
-                <body style="background:#0b1220;color:#e2e8f0;font-family:sans-serif;padding:20px;">
-                  <h2>QODEX Preview</h2>
-                  <div id="output"></div>
-                  <script>$jsContent</script>
-                </body></html>
-            """.trimIndent()
-        }
-
-        // Inline sibling CSS/JS references if using default or open tab edits
-        val finalHtml = if (htmlBody.contains("</head>", ignoreCase = true) && cssContent.isNotEmpty() && activeTab?.language == CodeLanguage.CSS) {
-            htmlBody.replace("</head>", "<style>$cssContent</style></head>", ignoreCase = true)
-        } else htmlBody
-
-        val finalWithJs = if (finalHtml.contains("</body>", ignoreCase = true) && jsContent.isNotEmpty() && activeTab?.language == CodeLanguage.JAVASCRIPT) {
-            finalHtml.replace("</body>", "<script>$jsContent</script></body>", ignoreCase = true)
-        } else finalHtml
-
-        val baseUrl = targetHtmlFile?.parentFile?.toURI()?.toString()
-            ?: File(projectRoot).toURI().toString()
-
-        _uiState.update {
-            it.copy(
-                webConsoleLogs = emptyList(),
-                webPreviewPayload = WebPreviewPayload(
-                    title = targetHtmlFile?.name ?: "index.html",
-                    htmlContent = finalWithJs,
-                    baseUrl = baseUrl
+                HtmlPreviewBundler.bundle(
+                    projectRootPath = projectRoot,
+                    entryHtmlFile = targetHtmlFile,
+                    openTabs = openTabsSnapshot,
+                    allProjectFiles = allFiles
                 )
-            )
+            }
+
+            _uiState.update {
+                it.copy(
+                    webConsoleLogs = emptyList(),
+                    webPreviewPayload = WebPreviewPayload(
+                        title = title,
+                        htmlContent = bundledHtml,
+                        baseUrl = HtmlPreviewBundler.NEUTRAL_BASE_URL
+                    )
+                )
+            }
         }
     }
 
@@ -906,11 +1006,38 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             "ls" -> {
-                val files = project?.let { fileRepo.getAllProjectFiles(it.rootPath) } ?: emptyList()
-                val listText = if (files.isEmpty()) "(empty)" else files.joinToString("\n") {
-                    it.relativeTo(File(project!!.rootPath)).path.replace('\\', '/')
+                val arg = parts.getOrNull(1)
+                viewModelScope.launch {
+                    val (outputEntry, code) = withContext(Dispatchers.IO) {
+                        if (project == null) {
+                            TerminalEntry(text = "(empty)", type = TerminalEntryType.OUTPUT) to 0
+                        } else {
+                            val rootDir = File(project.rootPath)
+                            val targetDir = if (arg.isNullOrBlank()) rootDir else File(rootDir, arg)
+                            if (!isPathWithinRoot(targetDir, rootDir)) {
+                                TerminalEntry(
+                                    text = "ls: $arg: Access denied outside project root",
+                                    type = TerminalEntryType.ERROR
+                                ) to 1
+                            } else if (!targetDir.exists() || !targetDir.isDirectory) {
+                                TerminalEntry(
+                                    text = "ls: $arg: No such directory",
+                                    type = TerminalEntryType.ERROR
+                                ) to 1
+                            } else {
+                                val files = fileRepo.getAllProjectFiles(targetDir.absolutePath)
+                                val listText = if (files.isEmpty()) "(empty)" else files.joinToString("\n") {
+                                    it.relativeTo(rootDir).path.replace('\\', '/')
+                                }
+                                TerminalEntry(text = listText, type = TerminalEntryType.OUTPUT) to 0
+                            }
+                        }
+                    }
+                    entries.add(outputEntry)
+                    entries.add(TerminalEntry(text = "exit code $code", type = TerminalEntryType.EXIT_CODE, exitCode = code))
+                    appendTerminalEntries(*entries.toTypedArray())
                 }
-                entries.add(TerminalEntry(text = listText, type = TerminalEntryType.OUTPUT))
+                return
             }
             "cat" -> {
                 val rel = parts.getOrNull(1)
@@ -918,13 +1045,30 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
                     entries.add(TerminalEntry(text = "Usage: cat <relative-path>", type = TerminalEntryType.ERROR))
                     exitCode = 1
                 } else {
-                    val file = File(project.rootPath, rel)
-                    if (file.exists() && file.isFile) {
-                        entries.add(TerminalEntry(text = file.readText().take(2000), type = TerminalEntryType.OUTPUT))
-                    } else {
-                        entries.add(TerminalEntry(text = "cat: $rel: No such file", type = TerminalEntryType.ERROR))
-                        exitCode = 1
+                    viewModelScope.launch {
+                        val (outputEntry, code) = withContext(Dispatchers.IO) {
+                            val rootDir = File(project.rootPath)
+                            val file = File(rootDir, rel)
+                            if (!isPathWithinRoot(file, rootDir)) {
+                                TerminalEntry(
+                                    text = "cat: $rel: Access denied outside project root",
+                                    type = TerminalEntryType.ERROR
+                                ) to 1
+                            } else if (file.exists() && file.isFile) {
+                                val content = runCatching { file.readText().take(2000) }.getOrDefault("")
+                                TerminalEntry(text = content, type = TerminalEntryType.OUTPUT) to 0
+                            } else {
+                                TerminalEntry(
+                                    text = "cat: $rel: No such file",
+                                    type = TerminalEntryType.ERROR
+                                ) to 1
+                            }
+                        }
+                        entries.add(outputEntry)
+                        entries.add(TerminalEntry(text = "exit code $code", type = TerminalEntryType.EXIT_CODE, exitCode = code))
+                        appendTerminalEntries(*entries.toTypedArray())
                     }
+                    return
                 }
             }
             "status" -> {
@@ -1069,16 +1213,22 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun refreshDiagnostics() {
         val project = _uiState.value.activeProject ?: return
-        val openMap = _uiState.value.openTabs.associateBy { it.filePath }
-        viewModelScope.launch {
-            val allFiles = fileRepo.getAllProjectFiles(project.rootPath)
-            val collected = mutableListOf<DiagnosticIssue>()
-            allFiles.take(40).forEach { file ->
-                val openTab = openMap[file.absolutePath]
-                val content = openTab?.content ?: runCatching { file.readText() }.getOrDefault("")
-                val rel = file.relativeTo(File(project.rootPath)).path.replace('\\', '/')
-                val lang = CodeLanguage.fromFileName(file.name)
-                collected.addAll(StaticCodeAnalyzer.analyze(file.name, rel, content, lang))
+        val openMap = _uiState.value.openTabs.associate { it.filePath to it.content }
+        diagnosticsJob?.cancel()
+        diagnosticsJob = viewModelScope.launch {
+            delay(300L)
+            val collected = withContext(Dispatchers.IO) {
+                val allFiles = fileRepo.getAllProjectFiles(project.rootPath)
+                val rootFile = File(project.rootPath)
+                val issues = mutableListOf<DiagnosticIssue>()
+                allFiles.take(40).forEach { file ->
+                    val content = openMap[file.absolutePath]
+                        ?: runCatching { file.readText() }.getOrDefault("")
+                    val rel = file.relativeTo(rootFile).path.replace('\\', '/')
+                    val lang = CodeLanguage.fromFileName(file.name)
+                    issues.addAll(StaticCodeAnalyzer.analyze(file.name, rel, content, lang))
+                }
+                issues
             }
             _uiState.update { it.copy(diagnostics = collected) }
         }
@@ -1104,6 +1254,12 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(completions = merged) }
     }
 
+    private fun isPathWithinRoot(candidate: File, rootDir: File): Boolean {
+        val rootCanon = runCatching { rootDir.canonicalPath }.getOrNull() ?: return false
+        val targetCanon = runCatching { candidate.canonicalPath }.getOrNull() ?: return false
+        return targetCanon == rootCanon || targetCanon.startsWith(rootCanon + File.separator)
+    }
+
     private fun computeLineCol(text: String, offset: Int): Pair<Int, Int> {
         val safe = offset.coerceIn(0, text.length)
         val prefix = text.substring(0, safe)
@@ -1112,4 +1268,17 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
         val col = if (lastNewline < 0) safe + 1 else safe - lastNewline
         return line to col
     }
+}
+
+fun lineCountOf(text: String): Int = text.count { it == '\n' } + 1
+
+fun lineStartOffset(text: String, targetLine: Int): Int {
+    if (targetLine <= 1 || text.isEmpty()) return 0
+    var currentLine = 1
+    var index = 0
+    while (index < text.length && currentLine < targetLine) {
+        if (text[index] == '\n') currentLine++
+        index++
+    }
+    return index.coerceIn(0, text.length)
 }

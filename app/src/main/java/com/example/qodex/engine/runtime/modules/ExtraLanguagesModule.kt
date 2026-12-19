@@ -26,11 +26,13 @@ private class GenericNativeToolchainModule(
         val found = QodexNativeBridge.findBundledBinary(context, binarySoName) != null
         return RuntimeAvailabilityProbe(
             languageId = spec.id,
-            isAvailable = found,
-            status = if (found) RuntimeInstallStatus.ACTIVE else spec.status,
-            detailRo = if (found) "Runtime activ." else "Neinstalat: necesită $binarySoName în jniLibs.",
-            detailEn = if (found) "Runtime active." else "Not installed: requires $binarySoName in jniLibs.",
-            missingComponents = if (found) emptyList() else listOf(binarySoName)
+            isAvailable = false,
+            status = if (found) RuntimeInstallStatus.INTEGRATION_READY else spec.status,
+            detailRo = if (found) "Binar nativ detectat ($binarySoName), dar integrarea execuției nu este finalizată."
+            else "Neinstalat: necesită $binarySoName în jniLibs.",
+            detailEn = if (found) "Native binary detected ($binarySoName), but execution integration is not finished yet."
+            else "Not installed: requires $binarySoName in jniLibs.",
+            missingComponents = if (found) listOf("execution runner integration") else listOf(binarySoName)
         )
     }
 

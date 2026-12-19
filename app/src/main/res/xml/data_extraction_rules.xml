@@ -5,15 +5,12 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <!-- Include only user-authored projects and DataStore preferences; cache/qodex_builds are excluded -->
+        <include domain="file" path="qodex_projects" />
+        <include domain="file" path="datastore" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <include domain="file" path="qodex_projects" />
+        <include domain="file" path="datastore" />
     </device-transfer>
-    -->
 </data-extraction-rules>

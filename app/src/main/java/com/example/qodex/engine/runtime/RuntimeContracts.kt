@@ -32,7 +32,8 @@ data class ExecutionRequest(
     val language: CodeLanguage,
     val cliArgs: List<String> = emptyList(),
     val stdinText: String = "",
-    val settings: IdeSettings
+    val settings: IdeSettings,
+    val projectRootPath: String = ""
 )
 
 data class CompilePhaseResult(

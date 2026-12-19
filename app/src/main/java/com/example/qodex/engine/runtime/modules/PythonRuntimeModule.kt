@@ -44,16 +44,26 @@ object PythonRuntimeModule : LanguageToolchainModule {
     override fun probeAvailability(context: Context): RuntimeAvailabilityProbe {
         val binary = QodexNativeBridge.findBundledBinary(context, PYTHON_EXEC_SO)
         val hasChaquopy = runCatching { Class.forName("com.chaquo.python.Python"); true }.getOrDefault(false)
-        val available = binary != null || hasChaquopy
+        val runnable = binary != null
         return RuntimeAvailabilityProbe(
             languageId = spec.id,
-            isAvailable = available,
-            status = if (available) RuntimeInstallStatus.ACTIVE else RuntimeInstallStatus.INTEGRATION_READY,
-            detailRo = if (available) "Runtime Python local detectat și pregătit."
-            else "Pregătit pentru integrare (necesită Chaquopy sau libqodex_python3.so în Android Studio).",
-            detailEn = if (available) "Local Python runtime detected and ready."
-            else "Integration ready (requires Chaquopy or libqodex_python3.so in Android Studio).",
-            missingComponents = if (available) emptyList() else listOf(PYTHON_EXEC_SO, "CPython stdlib zip")
+            isAvailable = runnable,
+            status = if (runnable) RuntimeInstallStatus.ACTIVE else RuntimeInstallStatus.INTEGRATION_READY,
+            detailRo = when {
+                runnable -> "Runtime Python local detectat și pregătit."
+                hasChaquopy -> "Chaquopy detectat, dar integrarea execuției nu este încă legată."
+                else -> "Pregătit pentru integrare (necesită Chaquopy sau libqodex_python3.so în Android Studio)."
+            },
+            detailEn = when {
+                runnable -> "Local Python runtime detected and ready."
+                hasChaquopy -> "Chaquopy detected, but execution integration is not wired yet."
+                else -> "Integration ready (requires Chaquopy or libqodex_python3.so in Android Studio)."
+            },
+            missingComponents = when {
+                runnable -> emptyList()
+                hasChaquopy -> listOf("Chaquopy execution bridge")
+                else -> listOf(PYTHON_EXEC_SO, "CPython stdlib zip")
+            }
         )
     }
 
