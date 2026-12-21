@@ -20,6 +20,18 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // Official Google AdMob test IDs — replace with your real IDs before production rollout.
+    val admobAppId = System.getenv("ADMOB_APP_ID")?.takeIf { it.isNotBlank() }
+      ?: "ca-app-pub-3940256099942544~3347511713"
+    val admobBannerUnitId = System.getenv("ADMOB_BANNER_UNIT_ID")?.takeIf { it.isNotBlank() }
+      ?: "ca-app-pub-3940256099942544/9214589741"
+    val admobInterstitialUnitId = System.getenv("ADMOB_INTERSTITIAL_UNIT_ID")?.takeIf { it.isNotBlank() }
+      ?: "ca-app-pub-3940256099942544/1033173712"
+
+    manifestPlaceholders["ADMOB_APP_ID"] = admobAppId
+    buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"$admobBannerUnitId\"")
+    buildConfigField("String", "ADMOB_INTERSTITIAL_UNIT_ID", "\"$admobInterstitialUnitId\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -117,6 +129,9 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.androidx.navigation.compose)
+  implementation(libs.play.billing.ktx)
+  implementation(libs.play.services.ads)
+  implementation(libs.user.messaging.platform)
   // [TODO-ANDROID-STUDIO] Language compiler/interpreter integrations (enable with NDK/APK size budget):
   // implementation(libs.ecj) // Java offline compiler (Eclipse JDT)
   // Chaquopy Python plugin & C/C++/PHP prebuilt ARM64 .so libs go in app/src/main/jniLibs/<abi>/

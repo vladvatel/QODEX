@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -30,6 +29,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,6 +58,13 @@ import com.example.ui.theme.PremiumGoldSurface
 @Composable
 fun PremiumScreen(
     appLanguage: AppLanguage,
+    isPremium: Boolean = false,
+    activePlanId: String? = null,
+    planPrices: Map<String, String> = emptyMap(),
+    isPurchaseInProgress: Boolean = false,
+    onSelectPlan: (String) -> Unit = {},
+    onRestorePurchases: () -> Unit = {},
+    onManageSubscriptions: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val palette = LocalEditorPalette.current
@@ -164,77 +171,113 @@ fun PremiumScreen(
                     }
                 }
 
-                // v1 Notice Banner (no billing yet)
-                item {
-                    Surface(
-                        color = palette.panelSurface,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, palette.panelBorder, RoundedCornerShape(12.dp))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                if (isPremium) {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(PremiumGoldSurface.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                                .border(1.5.dp, PremiumGold, RoundedCornerShape(16.dp))
+                                .padding(16.dp)
+                                .testTag("premium_active_card"),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.Info, contentDescription = null, tint = palette.accent)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Default.Check, contentDescription = null, tint = PremiumGold)
+                                Text(
+                                    text = strings.premiumActiveBadge,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = PremiumGold
+                                )
+                            }
                             Text(
-                                text = strings.premiumV1Notice,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.lineNumberText
+                                text = strings.premiumActiveDescription,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.editorText
                             )
+                            if (activePlanId != "lifetime") {
+                                OutlinedButton(
+                                    onClick = onManageSubscriptions,
+                                    modifier = Modifier.testTag("manage_subscription_button")
+                                ) {
+                                    Text(strings.premiumManageSubscription)
+                                }
+                            }
                         }
                     }
                 }
 
                 // 3 Plans: Monthly (highlighted), Annual (Economisești ~35% badge), Lifetime
                 item {
+                    val isCurrent = activePlanId == "monthly"
                     PremiumPlanCard(
                         title = strings.planMonthlyTitle,
-                        price = PremiumPricingCatalog.MONTHLY_PRICE,
+                        price = planPrices["monthly"] ?: PremiumPricingCatalog.MONTHLY_PRICE,
                         cycle = if (appLanguage == AppLanguage.RO) "/ lună" else "/ month",
                         description = if (appLanguage == AppLanguage.RO)
                             "Acces complet la funcțiile Premium pe durata abonamentului lunar."
                         else
                             "Access to Premium features during your monthly subscription.",
-                        badgeText = null,
+                        badgeText = if (isCurrent) strings.premiumActiveBadge else null,
                         buttonText = strings.chooseMonthly,
                         isHighlighted = true,
+                        buttonEnabled = !isPurchaseInProgress && !isCurrent && activePlanId != "lifetime",
+                        onClick = { onSelectPlan("monthly") },
                         buttonTestTag = "plan_monthly_button"
                     )
                 }
 
                 item {
+                    val isCurrent = activePlanId == "annual"
                     PremiumPlanCard(
                         title = strings.planAnnualTitle,
-                        price = PremiumPricingCatalog.ANNUAL_PRICE,
+                        price = planPrices["annual"] ?: PremiumPricingCatalog.ANNUAL_PRICE,
                         cycle = if (appLanguage == AppLanguage.RO) "/ an" else "/ year",
                         description = if (appLanguage == AppLanguage.RO)
                             "Acces la funcțiile Premium pe durata abonamentului anual, cu economie față de plata lunară."
                         else
                             "Full Premium access for one year with savings compared to monthly billing.",
-                        badgeText = strings.annualSavingsBadge,
+                        badgeText = if (isCurrent) strings.premiumActiveBadge else strings.annualSavingsBadge,
                         buttonText = strings.chooseAnnual,
                         isHighlighted = false,
+                        buttonEnabled = !isPurchaseInProgress && !isCurrent && activePlanId != "lifetime",
+                        onClick = { onSelectPlan("annual") },
                         buttonTestTag = "plan_annual_button"
                     )
                 }
 
                 item {
+                    val isCurrent = activePlanId == "lifetime"
                     PremiumPlanCard(
                         title = strings.planLifetimeTitle,
-                        price = PremiumPricingCatalog.LIFETIME_PRICE,
+                        price = planPrices["lifetime"] ?: PremiumPricingCatalog.LIFETIME_PRICE,
                         cycle = "",
                         description = if (appLanguage == AppLanguage.RO)
                             "Acces permanent la beneficiile Premium ale versiunii QODEX cumpărate și la actualizările aferente produsului, conform condițiilor de utilizare."
                         else
                             "Permanent access to Premium benefits of the purchased QODEX version and applicable updates per terms.",
-                        badgeText = null,
+                        badgeText = if (isCurrent) strings.premiumActiveBadge else null,
                         buttonText = strings.buyLifetime,
                         isHighlighted = false,
+                        buttonEnabled = !isPurchaseInProgress && !isCurrent,
+                        onClick = { onSelectPlan("lifetime") },
                         buttonTestTag = "plan_lifetime_button"
                     )
+                }
+
+                item {
+                    OutlinedButton(
+                        onClick = onRestorePurchases,
+                        enabled = !isPurchaseInProgress,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("restore_purchases_button")
+                    ) {
+                        Text(strings.premiumRestorePurchases)
+                    }
                 }
 
                 // Benefits comparison card
@@ -278,6 +321,8 @@ private fun PremiumPlanCard(
     badgeText: String?,
     buttonText: String,
     isHighlighted: Boolean,
+    buttonEnabled: Boolean,
+    onClick: () -> Unit,
     buttonTestTag: String
 ) {
     val palette = LocalEditorPalette.current
@@ -339,9 +384,9 @@ private fun PremiumPlanCard(
             color = palette.lineNumberText
         )
 
-        // ESSENTIAL v1 RULE: Final checkout buttons MUST be visually present with ZERO action.
         Button(
-            onClick = { /* Intentionally inert in QODEX v1: no billing or simulated purchase */ },
+            onClick = onClick,
+            enabled = buttonEnabled,
             colors = ButtonDefaults.buttonColors(
                 containerColor = PremiumGold,
                 contentColor = Color.Black

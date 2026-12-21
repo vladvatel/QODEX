@@ -99,7 +99,7 @@ class AuditFixesPart5UiTest {
 
     @Test
     fun m5_statusBarShowsSavedLabelWhenCleanEvenWithAutoSaveOn() {
-        val strings = stringsFor(AppLanguage.RO)
+        val strings = stringsFor(ApplicationProvider.getApplicationContext<Application>(), AppLanguage.RO)
         val cleanTab = EditorTab(
             filePath = "/tmp/main.py",
             relativePath = "main.py",

@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Info
@@ -262,29 +261,6 @@ private fun DebuggerSection(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
-            Surface(
-                color = palette.warningColor.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, palette.warningColor.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(Icons.Default.BugReport, contentDescription = null, tint = palette.warningColor)
-                    Text(
-                        text = strings.debuggerBannerNotice,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.editorText
-                    )
-                }
-            }
-        }
-
         // Controls
         item {
             Column(

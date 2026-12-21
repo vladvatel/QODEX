@@ -71,7 +71,10 @@ fun SettingsScreen(
     onOpenLanguages: () -> Unit,
     onOpenPremium: () -> Unit,
     onOpenProfiles: () -> Unit,
-    onResetDefaults: () -> Unit
+    onResetDefaults: () -> Unit,
+    isPremium: Boolean = false,
+    isAdPrivacyOptionsRequired: Boolean = false,
+    onOpenAdPrivacyOptions: () -> Unit = {}
 ) {
     val palette = LocalEditorPalette.current
     val strings = LocalQodexStrings.current
@@ -158,9 +161,9 @@ fun SettingsScreen(
                                     rowThemes.forEach { theme ->
                                         ThemePreviewCard(
                                             theme = theme,
-                                            isSelected = false,
-                                            isLocked = true,
-                                            onClick = onOpenPremium,
+                                            isSelected = settings.themeId == theme,
+                                            isLocked = !isPremium,
+                                            onClick = { if (isPremium) onSelectTheme(theme) else onOpenPremium() },
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
@@ -277,11 +280,6 @@ fun SettingsScreen(
                 // 7. Limbaje
                 item {
                     SettingsSectionCard(title = strings.categoryLanguages) {
-                        Text(
-                            text = strings.runtimeIntegrationNotice,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = palette.lineNumberText
-                        )
                         OutlinedButton(
                             onClick = onOpenLanguages,
                             modifier = Modifier.testTag("settings_open_languages_button")
@@ -394,6 +392,20 @@ fun SettingsScreen(
                             onCheckedChange = { v -> onUpdateSettings { it.copy(sandboxRestrictNetwork = v) } },
                             subtitle = strings.networkRestrictionSubtitle
                         )
+                        if (isAdPrivacyOptionsRequired) {
+                            HorizontalDivider(color = palette.panelBorder)
+                            Text(
+                                text = strings.adPrivacyOptionsSubtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.lineNumberText
+                            )
+                            OutlinedButton(
+                                onClick = onOpenAdPrivacyOptions,
+                                modifier = Modifier.testTag("settings_ad_privacy_button")
+                            ) {
+                                Text(strings.adPrivacyOptionsLabel)
+                            }
+                        }
                     }
                 }
 

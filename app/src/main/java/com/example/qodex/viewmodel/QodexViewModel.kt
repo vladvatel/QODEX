@@ -1,5 +1,6 @@
 package com.example.qodex.viewmodel
 
+import android.app.Activity
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -8,6 +9,11 @@ import com.example.qodex.data.ProjectFileRepository
 import com.example.qodex.data.ProjectSearchMatch
 import com.example.qodex.data.SettingsRepository
 import com.example.qodex.data.ZipProjectManager
+import com.example.qodex.monetization.AdMobManager
+import com.example.qodex.monetization.AdsUiState
+import com.example.qodex.monetization.BillingEvent
+import com.example.qodex.monetization.BillingUiState
+import com.example.qodex.monetization.PremiumBillingManager
 import com.example.qodex.engine.CodeCompletionEngine
 import com.example.qodex.engine.CodeFormatter
 import com.example.qodex.engine.CompletionSuggestion
@@ -88,6 +94,8 @@ data class QodexUiState(
     val languages: List<LanguageRuntimeSpec> = RuntimeEngineRegistry.catalog,
     val languageProbes: Map<String, RuntimeAvailabilityProbe> = emptyMap(),
     val isExecuting: Boolean = false,
+    val isPremium: Boolean = false,
+    val activePlanId: String? = null,
     val scrollToLineRequest: ScrollToLineRequest? = null,
     val notification: NotificationBanner? = null
 ) {
@@ -101,12 +109,17 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
     private val fileRepo = ProjectFileRepository(application)
     private val zipManager = ZipProjectManager(application, fileRepo)
     private val executionCoordinator = ExecutionCoordinator(application)
+    private val billingManager = PremiumBillingManager(application)
+    private val adMobManager = AdMobManager(application)
 
     val settings: StateFlow<IdeSettings> = settingsRepo.settingsFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
         initialValue = IdeSettings()
     )
+
+    val billingState: StateFlow<BillingUiState> = billingManager.state
+    val adsState: StateFlow<AdsUiState> = adMobManager.state
 
     private val _uiState = MutableStateFlow(QodexUiState())
     val uiState: StateFlow<QodexUiState> = _uiState.asStateFlow()
@@ -124,8 +137,95 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
     private var explicitProjectSelected: Boolean = false
 
     init {
+        observeMonetization()
         bootstrapWorkspace()
         refreshLanguageProbes()
+    }
+
+    private fun observeMonetization() {
+        viewModelScope.launch {
+            settingsRepo.premiumEntitlementFlow.collect { entitlement ->
+                adMobManager.setPremium(entitlement.isPremium)
+                _uiState.update {
+                    it.copy(
+                        isPremium = entitlement.isPremium,
+                        activePlanId = entitlement.activePlanId
+                    )
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            billingManager.state.collect { bState ->
+                if (bState.hasVerifiedEntitlement) {
+                    settingsRepo.setPremiumEntitlement(
+                        isPremium = bState.isPremiumActive,
+                        activePlanId = bState.activePlanId
+                    )
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            billingManager.events.collect { event ->
+                val isRo = settings.value.appLanguage == AppLanguage.RO
+                when (event) {
+                    is BillingEvent.PurchaseSuccess -> showNotification(
+                        if (isRo) "Mulțumim! QODEX Premium este activ."
+                        else "Thank you! QODEX Premium is now active."
+                    )
+
+                    BillingEvent.PurchasePending -> showNotification(
+                        if (isRo) "Plata este în așteptare. Beneficiile se activează după confirmare."
+                        else "Payment is pending. Benefits unlock once confirmed."
+                    )
+
+                    BillingEvent.PurchaseCancelled -> Unit
+
+                    BillingEvent.AlreadyOwned -> showNotification(
+                        if (isRo) "Deții deja acest plan. Se sincronizează drepturile..."
+                        else "You already own this plan. Syncing entitlements..."
+                    )
+
+                    is BillingEvent.RestoreCompleted -> showNotification(
+                        if (event.foundActive) {
+                            if (isRo) "Achizițiile au fost restaurate. Premium este activ."
+                            else "Purchases restored. Premium is active."
+                        } else {
+                            if (isRo) "Nu au fost găsite achiziții Premium active pe acest cont."
+                            else "No active Premium purchases found for this account."
+                        }
+                    )
+
+                    is BillingEvent.Error -> showNotification(
+                        if (isRo) event.messageRo else event.messageEn,
+                        isError = true
+                    )
+                }
+            }
+        }
+    }
+
+    fun initializeMonetization(activity: Activity) {
+        billingManager.startConnection()
+        adMobManager.requestConsentAndInitialize(activity)
+    }
+
+    fun purchasePlan(activity: Activity, planId: String) {
+        billingManager.launchPurchase(activity, planId)
+    }
+
+    fun restorePurchases() {
+        billingManager.restorePurchases()
+    }
+
+    fun showAdPrivacyOptions(activity: Activity) {
+        adMobManager.showPrivacyOptionsForm(activity)
+    }
+
+    fun maybeShowInterstitial(activity: Activity) {
+        if (_uiState.value.isPremium) return
+        adMobManager.maybeShowInterstitial(activity, isTypingActive = false)
     }
 
     fun refreshLanguageProbes() {
@@ -1164,8 +1264,7 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateTheme(themeId: IdeThemeId): Boolean {
-        if (themeId.isPremium) {
-            // Locked in v1 per requirements
+        if (themeId.isPremium && !_uiState.value.isPremium) {
             return false
         }
         viewModelScope.launch {
@@ -1267,6 +1366,11 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
         val lastNewline = prefix.lastIndexOf('\n')
         val col = if (lastNewline < 0) safe + 1 else safe - lastNewline
         return line to col
+    }
+
+    override fun onCleared() {
+        billingManager.endConnection()
+        super.onCleared()
     }
 }
 

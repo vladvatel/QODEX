@@ -98,7 +98,7 @@ fun DeveloperProfilesModal(
         DeveloperProfileLink(
             title = "Netlify",
             subtitle = strings.netlifySubtitle,
-            url = null,
+            url = "https://vladvatel.netlify.app",
             icon = Icons.Default.CloudUpload,
             tag = "profile_netlify_card"
         )

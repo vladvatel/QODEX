@@ -1,6 +1,6 @@
 {
   "name": "QODEX",
-  "description": "Offline mobile IDE for Android built with Kotlin and Jetpack Compose.",
+  "description": "Terminal de cod offline pentru orice limbaj. Dezvoltat de Vlad Vațel",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

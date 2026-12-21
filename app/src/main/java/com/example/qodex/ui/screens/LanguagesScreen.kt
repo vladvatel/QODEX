@@ -92,23 +92,6 @@ fun LanguagesScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item {
-                    Surface(
-                        color = palette.accent.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, palette.accent.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-                    ) {
-                        Text(
-                            text = strings.runtimeIntegrationNotice,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = palette.editorText,
-                            modifier = Modifier.padding(14.dp)
-                        )
-                    }
-                }
-
                 items(languages, key = { it.id }) { spec ->
                     val probe = probes[spec.id]
                     val effectiveStatus = probe?.status ?: spec.status
@@ -235,11 +218,6 @@ fun LanguagesScreen(
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
-                    } else {
-                        Text(
-                            text = strings.runtimeIntegrationNotice,
-                            style = MaterialTheme.typography.bodySmall
-                        )
                     }
                 }
             },

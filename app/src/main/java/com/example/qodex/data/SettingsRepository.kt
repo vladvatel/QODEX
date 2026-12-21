@@ -23,6 +23,11 @@ import org.json.JSONObject
 
 private val Context.qodexDataStore: DataStore<Preferences> by preferencesDataStore(name = "qodex_settings")
 
+data class PremiumEntitlement(
+    val isPremium: Boolean = false,
+    val activePlanId: String? = null
+)
+
 class SettingsRepository(private val context: Context) {
 
     private object Keys {
@@ -73,10 +78,19 @@ class SettingsRepository(private val context: Context) {
         val SANDBOX_CONTROLLED_FILES = booleanPreferencesKey("sandbox_controlled_files")
         val SANDBOX_RESTRICT_NETWORK = booleanPreferencesKey("sandbox_restrict_network")
         val ACTIVE_PROJECT_ID = stringPreferencesKey("active_project_id")
+        val IS_PREMIUM = booleanPreferencesKey("is_premium")
+        val PREMIUM_PLAN_ID = stringPreferencesKey("premium_plan_id")
     }
 
     val settingsFlow: Flow<IdeSettings> = context.qodexDataStore.data.map { prefs ->
         fromPreferences(prefs)
+    }
+
+    val premiumEntitlementFlow: Flow<PremiumEntitlement> = context.qodexDataStore.data.map { prefs ->
+        PremiumEntitlement(
+            isPremium = prefs[Keys.IS_PREMIUM] ?: false,
+            activePlanId = prefs[Keys.PREMIUM_PLAN_ID]
+        )
     }
 
     val activeProjectIdFlow: Flow<String?> = context.qodexDataStore.data.map { prefs ->
@@ -87,13 +101,34 @@ class SettingsRepository(private val context: Context) {
         context.qodexDataStore.edit { it[Keys.ACTIVE_PROJECT_ID] = projectId }
     }
 
+    suspend fun setPremiumEntitlement(isPremium: Boolean, activePlanId: String?) {
+        context.qodexDataStore.edit { prefs ->
+            prefs[Keys.IS_PREMIUM] = isPremium
+            if (isPremium && !activePlanId.isNullOrBlank()) {
+                prefs[Keys.PREMIUM_PLAN_ID] = activePlanId
+            } else {
+                prefs.remove(Keys.PREMIUM_PLAN_ID)
+            }
+            if (!isPremium) {
+                val currentTheme = IdeThemeId.fromId(prefs[Keys.THEME_ID])
+                if (currentTheme.isPremium) {
+                    prefs[Keys.THEME_ID] = IdeThemeId.FREE_DARK.name
+                }
+            }
+        }
+    }
+
     suspend fun resetToDefaults() {
         context.qodexDataStore.edit { prefs ->
             val currentProject = prefs[Keys.ACTIVE_PROJECT_ID]
             val currentLang = prefs[Keys.APP_LANGUAGE]
+            val isPremium = prefs[Keys.IS_PREMIUM]
+            val planId = prefs[Keys.PREMIUM_PLAN_ID]
             prefs.clear()
             if (currentProject != null) prefs[Keys.ACTIVE_PROJECT_ID] = currentProject
             if (currentLang != null) prefs[Keys.APP_LANGUAGE] = currentLang
+            if (isPremium != null) prefs[Keys.IS_PREMIUM] = isPremium
+            if (planId != null) prefs[Keys.PREMIUM_PLAN_ID] = planId
         }
     }
 
@@ -101,7 +136,8 @@ class SettingsRepository(private val context: Context) {
         context.qodexDataStore.edit { prefs ->
             val current = fromPreferences(prefs)
             val updated = transform(current)
-            val safeTheme = if (updated.themeId.isPremium) current.themeId else updated.themeId
+            val isPremium = prefs[Keys.IS_PREMIUM] ?: false
+            val safeTheme = if (updated.themeId.isPremium && !isPremium) current.themeId else updated.themeId
 
             prefs[Keys.THEME_ID] = safeTheme.name
             prefs[Keys.APP_LANGUAGE] = updated.appLanguage.code
@@ -156,7 +192,8 @@ class SettingsRepository(private val context: Context) {
 
     private fun fromPreferences(prefs: Preferences): IdeSettings {
         val rawTheme = IdeThemeId.fromId(prefs[Keys.THEME_ID])
-        val safeTheme = if (rawTheme.isPremium) IdeThemeId.FREE_DARK else rawTheme
+        val isPremium = prefs[Keys.IS_PREMIUM] ?: false
+        val safeTheme = if (rawTheme.isPremium && !isPremium) IdeThemeId.FREE_DARK else rawTheme
         return IdeSettings(
             themeId = safeTheme,
             appLanguage = AppLanguage.fromCode(prefs[Keys.APP_LANGUAGE]),
