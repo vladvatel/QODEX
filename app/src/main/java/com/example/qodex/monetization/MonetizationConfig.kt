@@ -16,13 +16,17 @@ object MonetizationConfig {
     val inAppProductIds = listOf(PRODUCT_LIFETIME)
     val allPremiumProductIds = setOf(PRODUCT_MONTHLY, PRODUCT_ANNUAL, PRODUCT_LIFETIME)
 
-    // AdMob IDs from BuildConfig (official Google test IDs by default).
+    // AdMob IDs from BuildConfig.
     val bannerAdUnitId: String = BuildConfig.ADMOB_BANNER_UNIT_ID
+    val appOpenAdUnitId: String = BuildConfig.ADMOB_APP_OPEN_UNIT_ID
     val interstitialAdUnitId: String = BuildConfig.ADMOB_INTERSTITIAL_UNIT_ID
+    val nativeAdUnitId: String = BuildConfig.ADMOB_NATIVE_UNIT_ID
 
     // Conservative pacing so ads never disrupt coding or violate Play policy.
     const val INTERSTITIAL_INITIAL_GRACE_MS = 3 * 60_000L
     const val INTERSTITIAL_COOLDOWN_MS = 5 * 60_000L
+    const val APP_OPEN_COOLDOWN_MS = 4 * 60_000L
+    const val APP_OPEN_EXPIRY_MS = 4 * 60 * 60_000L
 
     fun planIdFromProductId(productId: String?): String? = when (productId) {
         PRODUCT_MONTHLY -> "monthly"
@@ -57,6 +61,39 @@ class InterstitialPolicy(
     ): Boolean {
         if (isPremium || !isAdReady || isTypingActive) return false
         if (nowMs - sessionStartMs < initialGraceMs) return false
+        val previous = lastShownMs
+        if (previous != null && nowMs - previous < cooldownMs) return false
+        return true
+    }
+
+    fun markShown(nowMs: Long) {
+        lastShownMs = nowMs
+    }
+}
+
+/**
+ * Pure policy object controlling App Open ad freshness (Google 4h limit) and cooldown.
+ */
+class AppOpenPolicy(
+    private val cooldownMs: Long = MonetizationConfig.APP_OPEN_COOLDOWN_MS,
+    private val expiryMs: Long = MonetizationConfig.APP_OPEN_EXPIRY_MS
+) {
+    private var lastShownMs: Long? = null
+
+    fun isExpired(nowMs: Long, loadTimeMs: Long?): Boolean {
+        if (loadTimeMs == null) return true
+        return nowMs - loadTimeMs >= expiryMs
+    }
+
+    fun canShow(
+        nowMs: Long,
+        loadTimeMs: Long?,
+        isPremium: Boolean,
+        isAdReady: Boolean,
+        isOtherFullScreenAdShowing: Boolean
+    ): Boolean {
+        if (isPremium || !isAdReady || isOtherFullScreenAdShowing) return false
+        if (isExpired(nowMs, loadTimeMs)) return false
         val previous = lastShownMs
         if (previous != null && nowMs - previous < cooldownMs) return false
         return true

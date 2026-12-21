@@ -54,6 +54,7 @@ import com.example.qodex.model.EditorFontChoice
 import com.example.qodex.model.IdeSettings
 import com.example.qodex.model.IdeThemeId
 import com.example.qodex.model.LocalQodexStrings
+import com.example.qodex.monetization.NativeAdvancedAdCard
 import com.example.ui.theme.LocalEditorPalette
 import com.example.ui.theme.PremiumGold
 import java.util.Locale
@@ -73,6 +74,7 @@ fun SettingsScreen(
     onOpenProfiles: () -> Unit,
     onResetDefaults: () -> Unit,
     isPremium: Boolean = false,
+    canRequestAds: Boolean = false,
     isAdPrivacyOptionsRequired: Boolean = false,
     onOpenAdPrivacyOptions: () -> Unit = {}
 ) {
@@ -442,7 +444,16 @@ fun SettingsScreen(
                         InfoRow("Version", BuildConfig.VERSION_NAME)
                         InfoRow("Package ID", BuildConfig.APPLICATION_ID)
                         InfoRow("Developer", "Vlad Vațel")
-                        InfoRow("Mode", "100% Offline • No Cloud • No Ads")
+                        InfoRow("Mode", if (isPremium) "Local Execution • Premium (No Ads)" else "Local Execution • Ad-supported")
+                    }
+                }
+
+                if (!isPremium && canRequestAds) {
+                    item {
+                        NativeAdvancedAdCard(
+                            isPremium = isPremium,
+                            canRequestAds = canRequestAds
+                        )
                     }
                 }
             }

@@ -123,6 +123,7 @@
     <string name="premium_manage_subscription">Manage in Google Play</string>
     <string name="ad_privacy_options_label">Ad privacy preferences</string>
     <string name="ad_privacy_options_subtitle">Update your GDPR / ad consent preferences.</string>
+    <string name="ad_badge_label">Ad</string>
     <string name="import_export_title">Import / Export Projects</string>
     <string name="import_zip_action">Import ZIP archive</string>
     <string name="export_zip_action">Export project as ZIP</string>

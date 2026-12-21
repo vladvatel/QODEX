@@ -228,6 +228,11 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
         adMobManager.maybeShowInterstitial(activity, isTypingActive = false)
     }
 
+    fun maybeShowAppOpenAd(activity: Activity) {
+        if (_uiState.value.isPremium) return
+        adMobManager.maybeShowAppOpenAd(activity)
+    }
+
     fun refreshLanguageProbes() {
         val probed = RuntimeEngineRegistry.probeCatalog(getApplication())
         _uiState.update {

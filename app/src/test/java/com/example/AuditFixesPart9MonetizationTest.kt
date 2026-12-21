@@ -15,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.qodex.data.SettingsRepository
 import com.example.qodex.model.AppLanguage
 import com.example.qodex.model.IdeThemeId
+import com.example.qodex.monetization.AppOpenPolicy
 import com.example.qodex.monetization.EntitlementResolver
 import com.example.qodex.monetization.InterstitialPolicy
 import com.example.qodex.monetization.MonetizationConfig
@@ -62,6 +63,80 @@ class AuditFixesPart9MonetizationTest {
         policy.markShown(firstShowTime)
         assertFalse(policy.canShow(firstShowTime + 4 * 60_000L, isPremium = false, isAdReady = true))
         assertTrue(policy.canShow(firstShowTime + MonetizationConfig.INTERSTITIAL_COOLDOWN_MS, isPremium = false, isAdReady = true))
+    }
+
+    @Test
+    fun appOpenPolicyEnforcesExpiryCooldownAndOverlapGuards() {
+        val policy = AppOpenPolicy(
+            cooldownMs = MonetizationConfig.APP_OPEN_COOLDOWN_MS,
+            expiryMs = MonetizationConfig.APP_OPEN_EXPIRY_MS
+        )
+        val loadTime = 100_000L
+
+        assertTrue(
+            policy.canShow(
+                nowMs = loadTime + 10_000L,
+                loadTimeMs = loadTime,
+                isPremium = false,
+                isAdReady = true,
+                isOtherFullScreenAdShowing = false
+            )
+        )
+        assertFalse(
+            policy.canShow(
+                nowMs = loadTime + 10_000L,
+                loadTimeMs = loadTime,
+                isPremium = true,
+                isAdReady = true,
+                isOtherFullScreenAdShowing = false
+            )
+        )
+        assertFalse(
+            policy.canShow(
+                nowMs = loadTime + 10_000L,
+                loadTimeMs = loadTime,
+                isPremium = false,
+                isAdReady = true,
+                isOtherFullScreenAdShowing = true
+            )
+        )
+        assertFalse(
+            policy.canShow(
+                nowMs = loadTime + MonetizationConfig.APP_OPEN_EXPIRY_MS,
+                loadTimeMs = loadTime,
+                isPremium = false,
+                isAdReady = true,
+                isOtherFullScreenAdShowing = false
+            )
+        )
+
+        policy.markShown(loadTime + 10_000L)
+        assertFalse(
+            policy.canShow(
+                nowMs = loadTime + 10_000L + 60_000L,
+                loadTimeMs = loadTime,
+                isPremium = false,
+                isAdReady = true,
+                isOtherFullScreenAdShowing = false
+            )
+        )
+        assertTrue(
+            policy.canShow(
+                nowMs = loadTime + 10_000L + MonetizationConfig.APP_OPEN_COOLDOWN_MS,
+                loadTimeMs = loadTime,
+                isPremium = false,
+                isAdReady = true,
+                isOtherFullScreenAdShowing = false
+            )
+        )
+    }
+
+    @Test
+    fun configuredAdMobUnitIdsMatchProductionUnits() {
+        assertEquals("ca-app-pub-4308096480522851/8759846203", MonetizationConfig.bannerAdUnitId)
+        assertEquals("ca-app-pub-4308096480522851/4489428708", MonetizationConfig.appOpenAdUnitId)
+        assertEquals("ca-app-pub-4308096480522851/9783127148", MonetizationConfig.interstitialAdUnitId)
+        assertEquals("ca-app-pub-4308096480522851/9167040316", MonetizationConfig.nativeAdUnitId)
     }
 
     @Test

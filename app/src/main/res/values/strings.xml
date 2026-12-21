@@ -123,6 +123,7 @@
     <string name="premium_manage_subscription">Gestionează în Google Play</string>
     <string name="ad_privacy_options_label">Preferințe confidențialitate reclame</string>
     <string name="ad_privacy_options_subtitle">Actualizează acordul GDPR / consimțământul pentru reclame.</string>
+    <string name="ad_badge_label">Anunț</string>
     <string name="import_export_title">Import / export Proiecte</string>
     <string name="import_zip_action">Importă arhivă ZIP</string>
     <string name="export_zip_action">Exportă proiect ca ZIP</string>

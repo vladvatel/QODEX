@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -38,6 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -91,10 +95,37 @@ fun QodexApp(
     val navController = rememberNavController()
     val context = LocalContext.current
     val activity = remember(context) { context.findHostingActivity() }
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(activity) {
         if (activity != null) {
             viewModel.initializeMonetization(activity)
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, activity) {
+        var wasInBackground = false
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    if (activity?.isChangingConfigurations != true) {
+                        wasInBackground = true
+                    }
+                }
+
+                Lifecycle.Event.ON_START -> {
+                    if (wasInBackground && activity != null) {
+                        wasInBackground = false
+                        viewModel.maybeShowAppOpenAd(activity)
+                    }
+                }
+
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
@@ -270,6 +301,7 @@ fun QodexApp(
                         onOpenProfiles = { viewModel.setDeveloperProfilesModalVisible(true) },
                         onResetDefaults = viewModel::resetSettingsToDefaults,
                         isPremium = uiState.isPremium,
+                        canRequestAds = adsState.canRequestAds,
                         isAdPrivacyOptionsRequired = adsState.isPrivacyOptionsRequired,
                         onOpenAdPrivacyOptions = {
                             if (activity != null) viewModel.showAdPrivacyOptions(activity)
@@ -282,6 +314,8 @@ fun QodexApp(
                         languages = uiState.languages,
                         probes = uiState.languageProbes,
                         appLanguage = settings.appLanguage,
+                        isPremium = uiState.isPremium,
+                        canRequestAds = adsState.canRequestAds,
                         onBack = {
                             navController.popBackStack()
                             if (activity != null) viewModel.maybeShowInterstitial(activity)

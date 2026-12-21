@@ -21,17 +21,23 @@ android {
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-    // Official Google AdMob test IDs — replace with your real IDs before production rollout.
+    // User's AdMob App ID & Ad Unit IDs (override via env vars if needed).
     val admobAppId = System.getenv("ADMOB_APP_ID")?.takeIf { it.isNotBlank() }
-      ?: "ca-app-pub-3940256099942544~3347511713"
+      ?: "ca-app-pub-4308096480522851~3862742747"
     val admobBannerUnitId = System.getenv("ADMOB_BANNER_UNIT_ID")?.takeIf { it.isNotBlank() }
-      ?: "ca-app-pub-3940256099942544/9214589741"
+      ?: "ca-app-pub-4308096480522851/8759846203"
+    val admobAppOpenUnitId = System.getenv("ADMOB_APP_OPEN_UNIT_ID")?.takeIf { it.isNotBlank() }
+      ?: "ca-app-pub-4308096480522851/4489428708"
     val admobInterstitialUnitId = System.getenv("ADMOB_INTERSTITIAL_UNIT_ID")?.takeIf { it.isNotBlank() }
-      ?: "ca-app-pub-3940256099942544/1033173712"
+      ?: "ca-app-pub-4308096480522851/9783127148"
+    val admobNativeUnitId = System.getenv("ADMOB_NATIVE_UNIT_ID")?.takeIf { it.isNotBlank() }
+      ?: "ca-app-pub-4308096480522851/9167040316"
 
     manifestPlaceholders["ADMOB_APP_ID"] = admobAppId
     buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"$admobBannerUnitId\"")
+    buildConfigField("String", "ADMOB_APP_OPEN_UNIT_ID", "\"$admobAppOpenUnitId\"")
     buildConfigField("String", "ADMOB_INTERSTITIAL_UNIT_ID", "\"$admobInterstitialUnitId\"")
+    buildConfigField("String", "ADMOB_NATIVE_UNIT_ID", "\"$admobNativeUnitId\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

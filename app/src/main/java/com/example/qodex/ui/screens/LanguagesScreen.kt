@@ -49,6 +49,7 @@ import com.example.qodex.model.AppLanguage
 import com.example.qodex.model.LanguageRuntimeSpec
 import com.example.qodex.model.LocalQodexStrings
 import com.example.qodex.model.RuntimeInstallStatus
+import com.example.qodex.monetization.NativeAdvancedAdCard
 import com.example.ui.theme.LocalEditorPalette
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,6 +58,8 @@ fun LanguagesScreen(
     languages: List<LanguageRuntimeSpec>,
     probes: Map<String, RuntimeAvailabilityProbe> = emptyMap(),
     appLanguage: AppLanguage,
+    isPremium: Boolean = false,
+    canRequestAds: Boolean = false,
     onBack: () -> Unit
 ) {
     val palette = LocalEditorPalette.current
@@ -164,6 +167,15 @@ fun LanguagesScreen(
                                 Text(strings.manageRuntime)
                             }
                         }
+                    }
+                }
+
+                if (!isPremium && canRequestAds) {
+                    item {
+                        NativeAdvancedAdCard(
+                            isPremium = isPremium,
+                            canRequestAds = canRequestAds
+                        )
                     }
                 }
             }
