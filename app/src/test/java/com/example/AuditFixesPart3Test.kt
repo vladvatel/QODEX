@@ -57,13 +57,8 @@ class AuditFixesPart3Test {
             .filter { it.severity == IssueSeverity.ERROR }
         assertTrue("Expected JSON error", errors.isNotEmpty())
         assertEquals("Expected JSON error on line 5, got ${errors.first()}", 5, errors.first().line)
-
-        // Fallback scanner when JSONException has no message
-        assertEquals(5, StaticCodeAnalyzer.extractJsonErrorLine(null, invalidJson))
-        // When message omits position
-        assertEquals(5, StaticCodeAnalyzer.extractJsonErrorLine("Value cannot be parsed", invalidJson))
-        // When message specifies line directly
-        assertEquals(5, StaticCodeAnalyzer.extractJsonErrorLine("Unexpected token at line 5 column 8", invalidJson))
+        assertEquals(8, errors.first().column)
+        assertTrue((errors.first().offset ?: -1) > 0)
 
         // Android org.json silently accepts double commas and trailing tokens; strict scanner must reject them
         val doubleComma = "{\n  \"a\": [1, 2,,]\n}"

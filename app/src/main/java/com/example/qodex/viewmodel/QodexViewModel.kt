@@ -5,6 +5,8 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.qodex.auth.GoogleAuthManager
+import com.example.qodex.auth.GoogleAuthState
 import com.example.qodex.data.ProjectFileRepository
 import com.example.qodex.data.ProjectSearchMatch
 import com.example.qodex.data.SettingsRepository
@@ -13,10 +15,15 @@ import com.example.qodex.monetization.AdMobManager
 import com.example.qodex.monetization.AdsUiState
 import com.example.qodex.monetization.BillingEvent
 import com.example.qodex.monetization.BillingUiState
+import com.example.qodex.monetization.EntitlementResolver
 import com.example.qodex.monetization.PremiumBillingManager
+import com.example.qodex.ui.screens.IntelligenceAccessState
+import com.example.qodex.ui.screens.IntelligenceChatUiState
+import com.example.qodex.ui.screens.IntelligenceModelOption
 import com.example.qodex.engine.CodeCompletionEngine
 import com.example.qodex.engine.CodeFormatter
 import com.example.qodex.engine.CompletionSuggestion
+import com.example.qodex.engine.DiagnosticLibrary
 import com.example.qodex.engine.HtmlPreviewBundler
 import com.example.qodex.engine.RuntimeEngineRegistry
 import com.example.qodex.engine.StaticCodeAnalyzer
@@ -78,6 +85,9 @@ data class QodexUiState(
     val openTabs: List<EditorTab> = emptyList(),
     val activeTabIndex: Int = -1,
     val diagnostics: List<DiagnosticIssue> = emptyList(),
+    val isScanningDiagnostics: Boolean = false,
+    val scanProgressScanned: Int = 0,
+    val scanProgressTotal: Int = 0,
     val terminalEntries: List<TerminalEntry> = emptyList(),
     val isTerminalVisible: Boolean = true,
     val completions: List<CompletionSuggestion> = emptyList(),
@@ -96,11 +106,15 @@ data class QodexUiState(
     val isExecuting: Boolean = false,
     val isPremium: Boolean = false,
     val activePlanId: String? = null,
+    val activeTierId: String? = null,
+    val hasProAccess: Boolean = false,
     val scrollToLineRequest: ScrollToLineRequest? = null,
     val notification: NotificationBanner? = null
 ) {
     val activeTab: EditorTab?
         get() = openTabs.getOrNull(activeTabIndex)
+    val hasUnsavedChanges: Boolean
+        get() = openTabs.any { it.isDirty }
 }
 
 class QodexViewModel(application: Application) : AndroidViewModel(application) {
@@ -111,6 +125,7 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
     private val executionCoordinator = ExecutionCoordinator(application)
     private val billingManager = PremiumBillingManager(application)
     private val adMobManager = AdMobManager(application)
+    private val googleAuthManager = GoogleAuthManager(application)
 
     val settings: StateFlow<IdeSettings> = settingsRepo.settingsFlow.stateIn(
         scope = viewModelScope,
@@ -120,6 +135,10 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
 
     val billingState: StateFlow<BillingUiState> = billingManager.state
     val adsState: StateFlow<AdsUiState> = adMobManager.state
+    val googleAuthState: StateFlow<GoogleAuthState> = googleAuthManager.state
+
+    private val _intelligenceState = MutableStateFlow(IntelligenceChatUiState())
+    val intelligenceState: StateFlow<IntelligenceChatUiState> = _intelligenceState.asStateFlow()
 
     private val _uiState = MutableStateFlow(QodexUiState())
     val uiState: StateFlow<QodexUiState> = _uiState.asStateFlow()
@@ -137,6 +156,9 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
     private var explicitProjectSelected: Boolean = false
 
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            DiagnosticLibrary.ensureLoaded(getApplication())
+        }
         observeMonetization()
         bootstrapWorkspace()
         refreshLanguageProbes()
@@ -145,11 +167,14 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
     private fun observeMonetization() {
         viewModelScope.launch {
             settingsRepo.premiumEntitlementFlow.collect { entitlement ->
-                adMobManager.setPremium(entitlement.isPremium)
+                val resolvedTier = EntitlementResolver.resolveActiveTier(entitlement.activePlanId)?.id
+                val adFree = entitlement.isPremium || resolvedTier != null
+                adMobManager.setPremium(adFree)
                 _uiState.update {
                     it.copy(
-                        isPremium = entitlement.isPremium,
-                        activePlanId = entitlement.activePlanId
+                        isPremium = adFree,
+                        activePlanId = entitlement.activePlanId,
+                        activeTierId = resolvedTier
                     )
                 }
             }
@@ -157,6 +182,17 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             billingManager.state.collect { bState ->
+                // Pro Intelligence access requires verified Play Billing entitlement ONLY (never local flags).
+                val verifiedPro = bState.hasVerifiedEntitlement && bState.hasProAccess
+                _uiState.update { it.copy(hasProAccess = verifiedPro) }
+                _intelligenceState.update { chat ->
+                    val nextAccess = when {
+                        !verifiedPro -> IntelligenceAccessState.LOCKED_REQUIRES_PRO
+                        // Remote API endpoints for Claude Haiku 5.5 / GPT-6 Luna are not configured yet.
+                        else -> IntelligenceAccessState.UNCONFIGURED_ENDPOINT
+                    }
+                    chat.copy(accessState = nextAccess)
+                }
                 if (bState.hasVerifiedEntitlement) {
                     settingsRepo.setPremiumEntitlement(
                         isPremium = bState.isPremiumActive,
@@ -223,14 +259,73 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
         adMobManager.showPrivacyOptionsForm(activity)
     }
 
-    fun maybeShowInterstitial(activity: Activity) {
-        if (_uiState.value.isPremium) return
-        adMobManager.maybeShowInterstitial(activity, isTypingActive = false)
+    fun attemptSilentGoogleSignIn(activity: Activity) {
+        googleAuthManager.attemptAutoSignIn(activity, viewModelScope)
     }
 
-    fun maybeShowAppOpenAd(activity: Activity) {
-        if (_uiState.value.isPremium) return
-        adMobManager.maybeShowAppOpenAd(activity)
+    fun signInWithGoogle(activity: Activity) {
+        googleAuthManager.signInWithGoogle(activity, viewModelScope)
+    }
+
+    fun signOutGoogle() {
+        googleAuthManager.signOut(viewModelScope)
+    }
+
+    // ViewModel-enforced Pro gating for QODEX Intelligence chat (UI disabled state is NOT relied on alone).
+    fun selectIntelligenceModel(model: IntelligenceModelOption) {
+        if (!isIntelligenceReady()) {
+            recordIntelligenceRejection()
+            return
+        }
+        _intelligenceState.update {
+            it.copy(selectedModel = model, lastRejectionMessageRo = null, lastRejectionMessageEn = null)
+        }
+    }
+
+    fun updateIntelligenceDraft(text: String) {
+        if (!isIntelligenceReady()) return
+        _intelligenceState.update {
+            it.copy(draftInput = text, lastRejectionMessageRo = null, lastRejectionMessageEn = null)
+        }
+    }
+
+    fun sendIntelligenceMessage() {
+        if (!isIntelligenceReady()) {
+            recordIntelligenceRejection()
+            return
+        }
+        // Remote API endpoints are not configured yet; never emit fake AI replies.
+        recordIntelligenceRejection()
+    }
+
+    fun triggerIntelligenceAction(actionId: String) {
+        if (!isIntelligenceReady()) {
+            recordIntelligenceRejection()
+            return
+        }
+        recordIntelligenceRejection()
+    }
+
+    private fun isIntelligenceReady(): Boolean {
+        val verifiedPro = billingManager.state.value.let { it.hasVerifiedEntitlement && it.hasProAccess }
+        return verifiedPro && _intelligenceState.value.accessState == IntelligenceAccessState.READY
+    }
+
+    private fun recordIntelligenceRejection() {
+        val verifiedPro = billingManager.state.value.let { it.hasVerifiedEntitlement && it.hasProAccess }
+        val msgRo = if (!verifiedPro) {
+            "Acțiune blocată: QODEX Intelligence necesită planul QODEX Pro confirmat prin Google Play Billing."
+        } else {
+            "Acțiune indisponibilă: endpoint-urile API pentru modelele remote nu sunt configurate."
+        }
+        val msgEn = if (!verifiedPro) {
+            "Action blocked: QODEX Intelligence requires QODEX Pro confirmed via Google Play Billing."
+        } else {
+            "Action unavailable: remote model API endpoints are not configured."
+        }
+        _intelligenceState.update {
+            it.copy(lastRejectionMessageRo = msgRo, lastRejectionMessageEn = msgEn)
+        }
     }
 
     fun refreshLanguageProbes() {
@@ -310,7 +405,7 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
                     rel.equals(cleanSpec, ignoreCase = true) || f.name.equals(cleanSpec, ignoreCase = true)
                 }
                 if (found != null && openedPaths.add(found.absolutePath)) {
-                    val content = fileRepo.readFile(found.absolutePath).getOrDefault("")
+                    val content = fileRepo.readFile(found.absolutePath, project.rootPath).getOrDefault("")
                     val rel = found.relativeTo(rootFile).path.replace('\\', '/')
                     tabs.add(
                         EditorTab(
@@ -326,7 +421,7 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (tabs.isEmpty() && allFiles.isNotEmpty()) {
                 val first = allFiles.first()
-                val content = fileRepo.readFile(first.absolutePath).getOrDefault("")
+                val content = fileRepo.readFile(first.absolutePath, project.rootPath).getOrDefault("")
                 val rel = first.relativeTo(rootFile).path.replace('\\', '/')
                 tabs.add(
                     EditorTab(
@@ -394,6 +489,67 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun renameProject(project: ProjectInfo, newName: String) {
+        viewModelScope.launch {
+            flushAllUnsavedTabs()
+            fileRepo.renameProject(project.rootPath, newName).onSuccess { renamed ->
+                val updatedList = fileRepo.listProjects()
+                val wasActive = _uiState.value.activeProject?.id == project.id
+                _uiState.update { it.copy(projects = updatedList) }
+                if (wasActive) {
+                    loadProjectWorkspace(renamed, openDefaultDemoTabs = true, expectedEpoch = ++workspaceLoadEpoch)
+                }
+                showNotification(
+                    if (settings.value.appLanguage == AppLanguage.RO) "Proiect redenumit: ${renamed.name}"
+                    else "Renamed project: ${renamed.name}"
+                )
+            }.onFailure { err ->
+                showNotification(err.message ?: "Rename failed", isError = true)
+            }
+        }
+    }
+
+    fun archiveProject(project: ProjectInfo, removeOriginal: Boolean = false) {
+        viewModelScope.launch {
+            flushAllUnsavedTabs()
+            fileRepo.archiveProject(project.rootPath, removeOriginal).onSuccess { archiveFile ->
+                showNotification(
+                    if (settings.value.appLanguage == AppLanguage.RO) "Arhivă locală creată: ${archiveFile.name}"
+                    else "Local archive created: ${archiveFile.name}"
+                )
+                if (removeOriginal) {
+                    val updatedList = fileRepo.listProjects()
+                    val fallback = updatedList.firstOrNull() ?: fileRepo.ensureDemoProjectExists()
+                    _uiState.update { it.copy(projects = fileRepo.listProjects()) }
+                    loadProjectWorkspace(fallback, openDefaultDemoTabs = true, expectedEpoch = ++workspaceLoadEpoch)
+                }
+            }.onFailure { err ->
+                showNotification(err.message ?: "Archive failed", isError = true)
+            }
+        }
+    }
+
+    fun deleteProject(project: ProjectInfo) {
+        viewModelScope.launch {
+            diagnosticsJob?.cancel()
+            fileRepo.deleteProject(project.rootPath).onSuccess {
+                val updatedList = fileRepo.listProjects()
+                val nextProject = updatedList.firstOrNull() ?: fileRepo.ensureDemoProjectExists()
+                val finalList = fileRepo.listProjects()
+                _uiState.update { it.copy(projects = finalList) }
+                if (_uiState.value.activeProject?.id == project.id) {
+                    loadProjectWorkspace(nextProject, openDefaultDemoTabs = true, expectedEpoch = ++workspaceLoadEpoch)
+                }
+                showNotification(
+                    if (settings.value.appLanguage == AppLanguage.RO) "Proiect șters: ${project.name}"
+                    else "Deleted project: ${project.name}"
+                )
+            }.onFailure { err ->
+                showNotification(err.message ?: "Delete failed", isError = true)
+            }
+        }
+    }
+
     fun openFileInTab(filePath: String, targetLine: Int? = null) {
         val currentTabs = _uiState.value.openTabs
         val existingIdx = currentTabs.indexOfFirst { it.filePath == filePath }
@@ -433,7 +589,7 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             val projectRoot = _uiState.value.activeProject?.rootPath ?: return@launch
-            fileRepo.readFile(filePath).onSuccess { text ->
+            fileRepo.readFile(filePath, projectRoot).onSuccess { text ->
                 val file = File(filePath)
                 val rel = file.relativeTo(File(projectRoot)).path.replace('\\', '/')
                 val clampedLine = (targetLine ?: 1).coerceIn(1, lineCountOf(text))
@@ -492,7 +648,7 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
         val tabToClose = tabs[index]
         viewModelScope.launch {
             if (tabToClose.isDirty) {
-                fileRepo.writeFile(tabToClose.filePath, tabToClose.content)
+                fileRepo.writeFile(tabToClose.filePath, tabToClose.content, _uiState.value.activeProject?.rootPath)
             }
             _uiState.update { state ->
                 val remaining = state.openTabs.filterIndexed { i, _ -> i != index }
@@ -629,7 +785,7 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun saveFileAndMarkClean(filePath: String, content: String) {
-        fileRepo.writeFile(filePath, content).onSuccess {
+        fileRepo.writeFile(filePath, content, _uiState.value.activeProject?.rootPath).onSuccess {
             _uiState.update { state ->
                 state.copy(
                     openTabs = state.openTabs.map { t ->
@@ -656,7 +812,7 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
         autoSaveJobs.values.forEach { it.cancel() }
         autoSaveJobs.clear()
         _uiState.value.openTabs.filter { it.isDirty }.forEach { tab ->
-            fileRepo.writeFile(tab.filePath, tab.content)
+            fileRepo.writeFile(tab.filePath, tab.content, _uiState.value.activeProject?.rootPath)
         }
     }
 
@@ -692,7 +848,7 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
     fun renameEntry(node: FileNode, newName: String) {
         val project = _uiState.value.activeProject ?: return
         viewModelScope.launch {
-            fileRepo.renameEntry(node.absolutePath, newName).onSuccess { renamed ->
+            fileRepo.renameEntry(node.absolutePath, newName, project.rootPath).onSuccess { renamed ->
                 val updatedTree = fileRepo.loadFileTree(project.rootPath)
                 val newRel = renamed.relativeTo(File(project.rootPath)).path.replace('\\', '/')
                 _uiState.update { state ->
@@ -717,10 +873,41 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun moveEntry(node: FileNode, targetDirPath: String) {
+        val project = _uiState.value.activeProject ?: return
+        viewModelScope.launch {
+            fileRepo.moveEntry(node.absolutePath, targetDirPath, project.rootPath).onSuccess { moved ->
+                val updatedTree = fileRepo.loadFileTree(project.rootPath)
+                val newRel = moved.relativeTo(File(project.rootPath)).path.replace('\\', '/')
+                _uiState.update { state ->
+                    state.copy(
+                        fileTree = updatedTree,
+                        openTabs = state.openTabs.map { tab ->
+                            if (tab.filePath == node.absolutePath) {
+                                tab.copy(
+                                    filePath = moved.canonicalPath,
+                                    relativePath = newRel,
+                                    fileName = moved.name
+                                )
+                            } else tab
+                        }
+                    )
+                }
+                showNotification(
+                    if (settings.value.appLanguage == AppLanguage.RO) "Mutat în: $newRel"
+                    else "Moved to: $newRel"
+                )
+                refreshDiagnostics()
+            }.onFailure { err ->
+                showNotification(err.message ?: "Move failed", isError = true)
+            }
+        }
+    }
+
     fun deleteEntry(node: FileNode) {
         val project = _uiState.value.activeProject ?: return
         viewModelScope.launch {
-            fileRepo.deleteEntry(node.absolutePath).onSuccess {
+            fileRepo.deleteEntry(node.absolutePath, project.rootPath).onSuccess {
                 val updatedTree = fileRepo.loadFileTree(project.rootPath)
                 _uiState.update { state ->
                     val remainingTabs = state.openTabs.filterNot {
@@ -1236,7 +1423,7 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
     fun exportActiveFile(destinationUri: Uri) {
         val tab = _uiState.value.activeTab ?: return
         viewModelScope.launch {
-            fileRepo.writeFile(tab.filePath, tab.content)
+            fileRepo.writeFile(tab.filePath, tab.content, _uiState.value.activeProject?.rootPath)
             zipManager.exportSingleFile(tab.filePath, destinationUri)
                 .onSuccess {
                     showNotification(
@@ -1320,21 +1507,77 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
         val openMap = _uiState.value.openTabs.associate { it.filePath to it.content }
         diagnosticsJob?.cancel()
         diagnosticsJob = viewModelScope.launch {
-            delay(300L)
-            val collected = withContext(Dispatchers.IO) {
-                val allFiles = fileRepo.getAllProjectFiles(project.rootPath)
-                val rootFile = File(project.rootPath)
-                val issues = mutableListOf<DiagnosticIssue>()
-                allFiles.take(40).forEach { file ->
-                    val content = openMap[file.absolutePath]
-                        ?: runCatching { file.readText() }.getOrDefault("")
-                    val rel = file.relativeTo(rootFile).path.replace('\\', '/')
-                    val lang = CodeLanguage.fromFileName(file.name)
-                    issues.addAll(StaticCodeAnalyzer.analyze(file.name, rel, content, lang))
-                }
-                issues
+            delay(250L)
+            DiagnosticLibrary.ensureLoaded(getApplication())
+            val allFiles = withContext(Dispatchers.IO) { fileRepo.getAllProjectFiles(project.rootPath) }
+            val total = allFiles.size
+            val rootFile = File(project.rootPath)
+            val collected = mutableListOf<DiagnosticIssue>()
+
+            _uiState.update {
+                it.copy(
+                    isScanningDiagnostics = total > 0,
+                    scanProgressScanned = 0,
+                    scanProgressTotal = total
+                )
             }
-            _uiState.update { it.copy(diagnostics = collected) }
+
+            try {
+                allFiles.forEachIndexed { idx, file ->
+                    val fileIssues = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val rel = file.relativeTo(rootFile).path.replace('\\', '/')
+                            if (file.length() > StaticCodeAnalyzer.MAX_ANALYZE_BYTES) {
+                                listOf(
+                                    DiagnosticIssue(
+                                        severity = IssueSeverity.INFORMATION,
+                                        fileName = file.name,
+                                        relativePath = rel,
+                                        line = null,
+                                        ruleId = "file_too_large_for_scan",
+                                        originalMessage = "QODEX.info.file-too-large (${file.length()} bytes)",
+                                        messageRo = "Fișier exclus din scanarea rapidă (>512 KB).",
+                                        messageEn = "File skipped from rapid static scan (>512 KB)."
+                                    )
+                                )
+                            } else {
+                                val content = openMap[file.absolutePath]
+                                    ?: openMap[runCatching { file.canonicalPath }.getOrNull()]
+                                    ?: file.readText()
+                                val lang = CodeLanguage.fromFileName(file.name)
+                                StaticCodeAnalyzer.analyze(file.name, rel, content, lang)
+                            }
+                        }.getOrDefault(emptyList())
+                    }
+                    collected.addAll(fileIssues)
+                    val scanned = idx + 1
+                    // Publish partial results progressively so UI stays responsive on large projects
+                    if (scanned == total || scanned % 8 == 0) {
+                        _uiState.update {
+                            it.copy(
+                                diagnostics = collected.toList(),
+                                isScanningDiagnostics = scanned < total,
+                                scanProgressScanned = scanned,
+                                scanProgressTotal = total
+                            )
+                        }
+                    }
+                }
+                if (total == 0) {
+                    _uiState.update {
+                        it.copy(
+                            diagnostics = emptyList(),
+                            isScanningDiagnostics = false,
+                            scanProgressScanned = 0,
+                            scanProgressTotal = 0
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                _uiState.update { it.copy(isScanningDiagnostics = false) }
+            }
         }
     }
 
@@ -1374,6 +1617,7 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        googleAuthManager.release()
         billingManager.endConnection()
         super.onCleared()
     }

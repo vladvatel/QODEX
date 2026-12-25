@@ -19,8 +19,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
@@ -57,9 +59,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.qodex.model.AppLanguage
 import com.example.qodex.model.FileNode
 import com.example.qodex.model.LocalQodexStrings
 import com.example.qodex.model.ProjectInfo
+import com.example.qodex.monetization.NativeAdvancedAdCard
 import com.example.ui.theme.LocalEditorPalette
 
 @Composable
@@ -68,22 +72,36 @@ fun ProjectExplorerDrawerContent(
     activeProject: ProjectInfo?,
     fileTree: List<FileNode>,
     activeFilePath: String?,
+    appLanguage: AppLanguage = AppLanguage.RO,
+    hasUnsavedChanges: Boolean = false,
+    isPremium: Boolean = false,
+    canRequestAds: Boolean = false,
     onSelectProject: (ProjectInfo) -> Unit,
     onCreateProject: (String) -> Unit,
+    onRenameProject: (ProjectInfo, String) -> Unit = { _, _ -> },
+    onArchiveProject: (ProjectInfo, Boolean) -> Unit = { _, _ -> },
+    onDeleteProject: (ProjectInfo) -> Unit = {},
     onOpenFile: (FileNode) -> Unit,
     onCreateEntry: (parentDirPath: String, name: String, isDirectory: Boolean) -> Unit,
     onRenameEntry: (FileNode, String) -> Unit,
+    onMoveEntry: (FileNode, String) -> Unit = { _, _ -> },
     onDeleteEntry: (FileNode) -> Unit,
     onOpenImportExport: () -> Unit,
     onCloseDrawer: () -> Unit
 ) {
     val palette = LocalEditorPalette.current
     val strings = LocalQodexStrings.current
+    val isRo = appLanguage == AppLanguage.RO
 
     val expandedDirs = remember { mutableStateMapOf<String, Boolean>() }
     var showProjectPicker by remember { mutableStateOf(false) }
+    var showProjectActionsMenu by remember { mutableStateOf(false) }
     var createDialogMode by remember { mutableStateOf<CreateEntryMode?>(null) }
+    var renameProjectTarget by remember { mutableStateOf<ProjectInfo?>(null) }
+    var archiveProjectTarget by remember { mutableStateOf<ProjectInfo?>(null) }
+    var deleteProjectTarget by remember { mutableStateOf<ProjectInfo?>(null) }
     var renameTarget by remember { mutableStateOf<FileNode?>(null) }
+    var moveTarget by remember { mutableStateOf<FileNode?>(null) }
     var deleteTarget by remember { mutableStateOf<FileNode?>(null) }
 
     ModalDrawerSheet(
@@ -106,10 +124,10 @@ fun ProjectExplorerDrawerContent(
             )
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Active Project Selector + New Project
+            // Active Project Selector + Actions + New Project
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
@@ -122,7 +140,7 @@ fun ProjectExplorerDrawerContent(
                         .testTag("select_project_button")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -144,6 +162,46 @@ fun ProjectExplorerDrawerContent(
                     }
                 }
 
+                // Active Project overflow (rename, archive, delete)
+                IconButton(
+                    onClick = { showProjectActionsMenu = true },
+                    enabled = activeProject != null,
+                    modifier = Modifier.testTag("project_actions_menu_button")
+                ) {
+                    Icon(Icons.Default.MoreVert, contentDescription = if (isRo) "Acțiuni proiect" else "Project actions", tint = palette.editorText)
+                }
+                DropdownMenu(
+                    expanded = showProjectActionsMenu,
+                    onDismissRequest = { showProjectActionsMenu = false }
+                ) {
+                    activeProject?.let { proj ->
+                        DropdownMenuItem(
+                            text = { Text(if (isRo) "Redenumește proiectul" else "Rename project") },
+                            leadingIcon = { Icon(Icons.Default.DriveFileRenameOutline, contentDescription = null) },
+                            onClick = {
+                                showProjectActionsMenu = false
+                                renameProjectTarget = proj
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (isRo) "Arhivează local (ZIP)" else "Archive locally (ZIP)") },
+                            leadingIcon = { Icon(Icons.Default.Archive, contentDescription = null) },
+                            onClick = {
+                                showProjectActionsMenu = false
+                                archiveProjectTarget = proj
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (isRo) "Șterge proiectul" else "Delete project") },
+                            leadingIcon = { Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = palette.errorColor) },
+                            onClick = {
+                                showProjectActionsMenu = false
+                                deleteProjectTarget = proj
+                            }
+                        )
+                    }
+                }
+
                 IconButton(
                     onClick = { createDialogMode = CreateEntryMode.Project },
                     modifier = Modifier
@@ -156,7 +214,7 @@ fun ProjectExplorerDrawerContent(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Quick actions: New File, New Folder, Import/Export
+            // Quick actions: New File, New Folder
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -197,7 +255,6 @@ fun ProjectExplorerDrawerContent(
             HorizontalDivider(color = palette.panelBorder)
             Spacer(modifier = Modifier.height(6.dp))
 
-            // File Tree
             val flattened = remember(fileTree, expandedDirs.toMap()) {
                 flattenTree(fileTree, expandedDirs, 0)
             }
@@ -308,6 +365,14 @@ fun ProjectExplorerDrawerContent(
                                 }
                             )
                             DropdownMenuItem(
+                                text = { Text(if (isRo) "Mută în folder..." else "Move to folder...") },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null) },
+                                onClick = {
+                                    nodeMenuOpen = false
+                                    moveTarget = node
+                                }
+                            )
+                            DropdownMenuItem(
                                 text = { Text(strings.delete) },
                                 leadingIcon = { Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = palette.errorColor) },
                                 onClick = {
@@ -320,6 +385,15 @@ fun ProjectExplorerDrawerContent(
                 }
             }
 
+            if (!isPremium && canRequestAds) {
+                Spacer(modifier = Modifier.height(6.dp))
+                NativeAdvancedAdCard(
+                    isPremium = isPremium,
+                    canRequestAds = canRequestAds
+                )
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
             HorizontalDivider(color = palette.panelBorder)
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -351,6 +425,14 @@ fun ProjectExplorerDrawerContent(
             title = { Text(strings.openProject) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (hasUnsavedChanges) {
+                        Text(
+                            text = if (isRo) "Atenție: există modificări nesalvate care vor fi păstrate sau salvate la schimbarea proiectului."
+                            else "Note: there are unsaved changes in the active project.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.warningColor
+                        )
+                    }
                     projects.forEach { proj ->
                         val isCurrent = proj.id == activeProject?.id
                         Surface(
@@ -421,7 +503,95 @@ fun ProjectExplorerDrawerContent(
         )
     }
 
-    // Rename Dialog
+    // Rename Project Dialog
+    renameProjectTarget?.let { proj ->
+        var newName by remember(proj) { mutableStateOf(proj.name) }
+        AlertDialog(
+            onDismissRequest = { renameProjectTarget = null },
+            title = { Text(if (isRo) "Redenumește proiectul" else "Rename project") },
+            text = {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    if (newName.isNotBlank()) {
+                        onRenameProject(proj, newName)
+                        renameProjectTarget = null
+                    }
+                }) { Text(strings.confirm) }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameProjectTarget = null }) { Text(strings.cancel) }
+            }
+        )
+    }
+
+    // Archive Project Confirmation Dialog
+    archiveProjectTarget?.let { proj ->
+        AlertDialog(
+            onDismissRequest = { archiveProjectTarget = null },
+            title = { Text(if (isRo) "Arhivare locală proiect" else "Archive project locally") },
+            text = {
+                Text(
+                    if (isRo)
+                        "Creează o arhivă ZIP locală privată pentru «${proj.name}» în spațiul aplicației. Proiectul activ nu va fi șters."
+                    else
+                        "Creates a private local ZIP snapshot of «${proj.name}» inside app storage. The active project will remain intact."
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onArchiveProject(proj, false)
+                    archiveProjectTarget = null
+                }) { Text(if (isRo) "Arhivează" else "Archive") }
+            },
+            dismissButton = {
+                TextButton(onClick = { archiveProjectTarget = null }) { Text(strings.cancel) }
+            }
+        )
+    }
+
+    // Delete Project Confirmation Dialog
+    deleteProjectTarget?.let { proj ->
+        AlertDialog(
+            onDismissRequest = { deleteProjectTarget = null },
+            title = { Text(if (isRo) "Ștergi definitiv proiectul?" else "Permanently delete project?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        if (isRo) "Proiectul «${proj.name}» și toate fișierele sale vor fi șterse local."
+                        else "Project «${proj.name}» and all its files will be deleted locally."
+                    )
+                    if (hasUnsavedChanges) {
+                        Text(
+                            if (isRo) "Atenție: există modificări nesalvate!"
+                            else "Warning: there are unsaved changes!",
+                            color = palette.errorColor,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteProject(proj)
+                        deleteProjectTarget = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.errorColor)
+                ) { Text(strings.delete) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteProjectTarget = null }) { Text(strings.cancel) }
+            }
+        )
+    }
+
+    // Rename Entry Dialog
     renameTarget?.let { target ->
         var newName by remember(target) { mutableStateOf(target.name) }
         AlertDialog(
@@ -450,7 +620,59 @@ fun ProjectExplorerDrawerContent(
         )
     }
 
-    // Delete Confirmation Dialog
+    // Move Entry Dialog (folders inside current project root only)
+    moveTarget?.let { target ->
+        val candidateDirs = remember(fileTree, activeProject) {
+            val rootDir = activeProject?.let {
+                listOf(
+                    FileNode(
+                        name = "/ (${it.name})",
+                        relativePath = "",
+                        absolutePath = it.rootPath,
+                        isDirectory = true,
+                        sizeBytes = 0L,
+                        language = com.example.qodex.model.CodeLanguage.TEXT
+                    )
+                )
+            } ?: emptyList()
+            rootDir + collectFolders(fileTree).filter { it.absolutePath != target.absolutePath }
+        }
+        AlertDialog(
+            onDismissRequest = { moveTarget = null },
+            title = { Text(if (isRo) "Mută «${target.name}»" else "Move «${target.name}»") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    candidateDirs.forEach { folder ->
+                        Surface(
+                            onClick = {
+                                onMoveEntry(target, folder.absolutePath)
+                                moveTarget = null
+                            },
+                            color = palette.panelSurface,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, palette.panelBorder, RoundedCornerShape(8.dp))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Default.Folder, contentDescription = null, tint = palette.warningColor, modifier = Modifier.size(18.dp))
+                                Text(folder.relativePath.ifBlank { "/ (${activeProject?.name ?: ""})" }, color = palette.editorText)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { moveTarget = null }) { Text(strings.cancel) }
+            }
+        )
+    }
+
+    // Delete Entry Confirmation Dialog
     deleteTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
@@ -490,6 +712,17 @@ private fun flattenTree(
         result.add(FlattenedTreeRow(node, depth))
         if (node.isDirectory && (expandedDirs[node.absolutePath] ?: true)) {
             result.addAll(flattenTree(node.children, expandedDirs, depth + 1))
+        }
+    }
+    return result
+}
+
+private fun collectFolders(nodes: List<FileNode>): List<FileNode> {
+    val result = mutableListOf<FileNode>()
+    nodes.forEach { node ->
+        if (node.isDirectory) {
+            result.add(node)
+            result.addAll(collectFolders(node.children))
         }
     }
     return result

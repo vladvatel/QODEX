@@ -92,15 +92,43 @@ class QodexCoreTest {
         assertTrue(IdeThemeId.PREMIUM_NEON.isPremium)
         assertEquals("Premium Neon", IdeThemeId.PREMIUM_NEON.displayName)
         assertEquals(12, RuntimeEngineRegistry.catalog.size)
-        assertEquals("15,99 RON", PremiumPricingCatalog.MONTHLY_PRICE)
-        assertEquals("124,99 RON", PremiumPricingCatalog.ANNUAL_PRICE)
-        assertEquals("649,99 RON", PremiumPricingCatalog.LIFETIME_PRICE)
-        val monthly = PremiumPricingCatalog.plans.first { it.id == "monthly" }
-        val annual = PremiumPricingCatalog.plans.first { it.id == "annual" }
-        val lifetime = PremiumPricingCatalog.plans.first { it.id == "lifetime" }
-        assertTrue(monthly.isHighlighted)
-        assertFalse(annual.isHighlighted)
-        assertEquals("", lifetime.billingCycleRo)
-        assertEquals("", lifetime.billingCycleEn)
+        assertEquals(listOf("start", "go", "plus", "pro"), PremiumPricingCatalog.tiers.map { it.tierId })
+        assertEquals("plus", PremiumPricingCatalog.defaultTier().tierId)
+
+        val start = PremiumPricingCatalog.tierById("start")!!
+        val go = PremiumPricingCatalog.tierById("go")!!
+        val plus = PremiumPricingCatalog.tierById("plus")!!
+        val pro = PremiumPricingCatalog.tierById("pro")!!
+
+        assertEquals("15,99 RON", start.monthlyPrice)
+        assertEquals("164,99 RON", start.annualPrice)
+        assertEquals("−15%", start.annualDiscountLabel)
+        assertEquals("924,99 RON", start.lifetimePrice)
+
+        assertEquals("25,99 RON", go.monthlyPrice)
+        assertEquals("249,99 RON", go.annualPrice)
+        assertEquals("−20%", go.annualDiscountLabel)
+        assertEquals("1.399,99 RON", go.lifetimePrice)
+
+        assertEquals("39,99 RON", plus.monthlyPrice)
+        assertEquals("384,99 RON", plus.annualPrice)
+        assertEquals("−20%", plus.annualDiscountLabel)
+        assertEquals("2.154,99 RON", plus.lifetimePrice)
+        assertTrue(plus.isRecommended)
+        assertFalse(start.isRecommended)
+        assertFalse(go.isRecommended)
+        assertFalse(pro.isRecommended)
+
+        assertEquals("69,99 RON", pro.monthlyPrice)
+        assertEquals("629,99 RON", pro.annualPrice)
+        assertEquals("−25%", pro.annualDiscountLabel)
+        assertEquals("3.524,99 RON", pro.lifetimePrice)
+        assertTrue(pro.unlocksProIntelligence)
+        assertFalse(plus.unlocksProIntelligence)
+
+        assertEquals(12, PremiumPricingCatalog.plans.size)
+        val plusLifetime = PremiumPricingCatalog.plans.first { it.id == "plus_lifetime" }
+        assertEquals("", plusLifetime.billingCycleRo)
+        assertEquals("", plusLifetime.billingCycleEn)
     }
 }

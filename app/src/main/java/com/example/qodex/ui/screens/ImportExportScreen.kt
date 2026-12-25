@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Archive
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.example.qodex.model.EditorTab
 import com.example.qodex.model.LocalQodexStrings
 import com.example.qodex.model.ProjectInfo
+import com.example.qodex.monetization.NativeAdvancedAdCard
 import com.example.ui.theme.LocalEditorPalette
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -54,6 +57,8 @@ import com.example.ui.theme.LocalEditorPalette
 fun ImportExportScreen(
     activeProject: ProjectInfo?,
     activeTab: EditorTab?,
+    isPremium: Boolean = false,
+    canRequestAds: Boolean = false,
     onBack: () -> Unit,
     onExportZip: (Uri) -> Unit,
     onExportSingleFile: (Uri) -> Unit,
@@ -115,6 +120,7 @@ fun ImportExportScreen(
                 modifier = Modifier
                     .widthIn(max = 640.dp)
                     .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -209,6 +215,13 @@ fun ImportExportScreen(
                     ) {
                         Text(strings.exportSingleFileAction)
                     }
+                }
+
+                if (!isPremium && canRequestAds) {
+                    NativeAdvancedAdCard(
+                        isPremium = isPremium,
+                        canRequestAds = canRequestAds
+                    )
                 }
             }
         }

@@ -21,22 +21,13 @@ android {
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-    // User's AdMob App ID & Ad Unit IDs (override via env vars if needed).
+    // User's AdMob App ID & Native Advanced Ad Unit ID (override via env vars if needed).
     val admobAppId = System.getenv("ADMOB_APP_ID")?.takeIf { it.isNotBlank() }
       ?: "ca-app-pub-4308096480522851~3862742747"
-    val admobBannerUnitId = System.getenv("ADMOB_BANNER_UNIT_ID")?.takeIf { it.isNotBlank() }
-      ?: "ca-app-pub-4308096480522851/8759846203"
-    val admobAppOpenUnitId = System.getenv("ADMOB_APP_OPEN_UNIT_ID")?.takeIf { it.isNotBlank() }
-      ?: "ca-app-pub-4308096480522851/4489428708"
-    val admobInterstitialUnitId = System.getenv("ADMOB_INTERSTITIAL_UNIT_ID")?.takeIf { it.isNotBlank() }
-      ?: "ca-app-pub-4308096480522851/9783127148"
     val admobNativeUnitId = System.getenv("ADMOB_NATIVE_UNIT_ID")?.takeIf { it.isNotBlank() }
       ?: "ca-app-pub-4308096480522851/9167040316"
 
     manifestPlaceholders["ADMOB_APP_ID"] = admobAppId
-    buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"$admobBannerUnitId\"")
-    buildConfigField("String", "ADMOB_APP_OPEN_UNIT_ID", "\"$admobAppOpenUnitId\"")
-    buildConfigField("String", "ADMOB_INTERSTITIAL_UNIT_ID", "\"$admobInterstitialUnitId\"")
     buildConfigField("String", "ADMOB_NATIVE_UNIT_ID", "\"$admobNativeUnitId\"")
   }
 
@@ -115,7 +106,7 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // This makes it easy to add them back in the future if needed.
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
-  // implementation(platform(libs.firebase.bom))
+  implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
   // implementation(libs.androidx.camera.camera2)
@@ -149,12 +140,11 @@ dependencies {
   // Uncomment to use Firestore:
   // implementation(libs.firebase.firestore)
 
-  // Uncomment ALL FOUR of the following dependencies together to use Firebase Auth and Google
-  // Sign-In via Credential Manager:
-  // implementation(libs.firebase.auth)
-  // implementation(libs.androidx.credentials)
-  // implementation(libs.androidx.credentials.play.services)
-  // implementation(libs.googleid)
+  // Optional Firebase Auth + Google Sign-In via Credential Manager (NO Firestore in app code):
+  implementation(libs.firebase.auth)
+  implementation(libs.androidx.credentials)
+  implementation(libs.androidx.credentials.play.services)
+  implementation(libs.googleid)
   // implementation(libs.firebase.appcheck.recaptcha)
   // implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)

@@ -61,9 +61,10 @@ class AuditFixesPart6FollowupTest {
     @Test
     fun switchingProjectClearsStaleDiagnosticsImmediatelyBeforeDebounce() = runTest(testDispatcher) {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val projA = tempDir.newFolder("proj_a")
+        val projectsRoot = File(app.filesDir, "qodex_projects").apply { mkdirs() }
+        val projA = File(projectsRoot, "proj_a_followup").apply { deleteRecursively(); mkdirs() }
         File(projA, "broken.py").writeText("foo((")
-        val projB = tempDir.newFolder("proj_b")
+        val projB = File(projectsRoot, "proj_b_followup").apply { deleteRecursively(); mkdirs() }
         File(projB, "clean.py").writeText("print('ok')")
 
         val vm = QodexViewModel(app)

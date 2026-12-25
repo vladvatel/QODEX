@@ -28,10 +28,15 @@ data class BillingUiState(
     val isLoadingProducts: Boolean = false,
     val isPurchaseInProgress: Boolean = false,
     val planPrices: Map<String, String> = emptyMap(),
+    val availablePlanKeys: Set<String> = emptySet(),
     val activePlanId: String? = null,
+    val activeTierId: String? = null,
     val isPremiumActive: Boolean = false,
+    val hasProAccess: Boolean = false,
     val hasVerifiedEntitlement: Boolean = false
-)
+) {
+    val areProductsConfigured: Boolean get() = isConnected && availablePlanKeys.isNotEmpty()
+}
 
 sealed interface BillingEvent {
     data class PurchaseSuccess(val planId: String) : BillingEvent
@@ -43,15 +48,34 @@ sealed interface BillingEvent {
 }
 
 /**
- * Resolves the highest-value active Premium product from Play Billing purchases.
+ * Resolves the highest-rank active QODEX entitlement from Google Play Billing product IDs.
+ * Supports all 4 active plans (Start, Go, Plus, Pro) and legacy compatibility IDs.
  * Exposed for unit testing.
  */
 object EntitlementResolver {
-    fun resolveActivePlanId(purchasedProductIds: Collection<String>): String? = when {
-        MonetizationConfig.PRODUCT_LIFETIME in purchasedProductIds -> "lifetime"
-        MonetizationConfig.PRODUCT_ANNUAL in purchasedProductIds -> "annual"
-        MonetizationConfig.PRODUCT_MONTHLY in purchasedProductIds -> "monthly"
-        else -> null
+    fun resolveBestPlan(purchasedProductIds: Collection<String>): ResolvedPlan? {
+        return purchasedProductIds
+            .mapNotNull { MonetizationConfig.resolveProduct(it) }
+            .maxWithOrNull(compareBy<ResolvedPlan> { it.tier.rank }.thenBy { it.cycle.rank })
+    }
+
+    fun resolveActivePlanId(purchasedProductIds: Collection<String>): String? =
+        resolveBestPlan(purchasedProductIds)?.planKey
+
+    fun resolveActiveTier(activePlanKey: String?): QodexPlanTier? {
+        if (activePlanKey.isNullOrBlank()) return null
+        return MonetizationConfig.parsePlanKey(activePlanKey)?.first
+    }
+
+    fun isAdFree(activePlanKey: String?): Boolean = resolveActiveTier(activePlanKey) != null
+
+    fun hasProIntelligenceAccess(activePlanKey: String?): Boolean =
+        resolveActiveTier(activePlanKey) == QodexPlanTier.PRO
+
+    fun satisfiesRequiredTier(activePlanKey: String?, requiredTierId: String?): Boolean {
+        val required = QodexPlanTier.fromId(requiredTierId) ?: return resolveActiveTier(activePlanKey) != null
+        val active = resolveActiveTier(activePlanKey) ?: return false
+        return active.rank >= required.rank
     }
 }
 
@@ -68,6 +92,7 @@ class PremiumBillingManager(
     val events: SharedFlow<BillingEvent> = _events.asSharedFlow()
 
     private val productDetailsMap = mutableMapOf<String, ProductDetails>()
+    private val offerTokenMap = mutableMapOf<String, String>() // planKey -> offerToken
     private val isConnecting = AtomicBoolean(false)
 
     private val billingClient: BillingClient = BillingClient.newBuilder(appContext)
@@ -117,13 +142,13 @@ class PremiumBillingManager(
         if (!billingClient.isReady) return
         _state.update { it.copy(isLoadingProducts = true) }
 
-        val subsProducts = MonetizationConfig.subscriptionProductIds.map { id ->
+        val subsProducts = MonetizationConfig.activeSubscriptionProductIds.map { id ->
             QueryProductDetailsParams.Product.newBuilder()
                 .setProductId(id)
                 .setProductType(BillingClient.ProductType.SUBS)
                 .build()
         }
-        val inAppProducts = MonetizationConfig.inAppProductIds.map { id ->
+        val inAppProducts = MonetizationConfig.activeInAppProductIds.map { id ->
             QueryProductDetailsParams.Product.newBuilder()
                 .setProductId(id)
                 .setProductType(BillingClient.ProductType.INAPP)
@@ -132,13 +157,15 @@ class PremiumBillingManager(
 
         val pendingQueries = AtomicInteger(2)
         val collectedPrices = mutableMapOf<String, String>()
+        val collectedKeys = mutableSetOf<String>()
 
         fun finishOne() {
             if (pendingQueries.decrementAndGet() == 0) {
                 _state.update {
                     it.copy(
                         isLoadingProducts = false,
-                        planPrices = it.planPrices + collectedPrices
+                        planPrices = it.planPrices + collectedPrices,
+                        availablePlanKeys = it.availablePlanKeys + collectedKeys
                     )
                 }
             }
@@ -151,15 +178,21 @@ class PremiumBillingManager(
                 synchronized(productDetailsMap) {
                     queryResult.productDetailsList.forEach { details ->
                         productDetailsMap[details.productId] = details
-                        val price = details.subscriptionOfferDetails
-                            ?.firstOrNull()
-                            ?.pricingPhases
-                            ?.pricingPhaseList
-                            ?.lastOrNull()
-                            ?.formattedPrice
-                        val planId = MonetizationConfig.planIdFromProductId(details.productId)
-                        if (planId != null && !price.isNullOrBlank()) {
-                            collectedPrices[planId] = price
+                        details.subscriptionOfferDetails.orEmpty().forEach { offer ->
+                            val resolved = MonetizationConfig.resolveProduct(
+                                productId = details.productId,
+                                basePlanId = offer.basePlanId
+                            ) ?: return@forEach
+                            val key = resolved.planKey
+                            val price = offer.pricingPhases.pricingPhaseList.lastOrNull()?.formattedPrice
+                            // Prefer the base plan offer (without extra offerId) if already stored.
+                            if (!offerTokenMap.containsKey(key) || offer.offerId.isNullOrBlank()) {
+                                offerTokenMap[key] = offer.offerToken
+                                collectedKeys.add(key)
+                                if (!price.isNullOrBlank()) {
+                                    collectedPrices[key] = price
+                                }
+                            }
                         }
                     }
                 }
@@ -174,10 +207,12 @@ class PremiumBillingManager(
                 synchronized(productDetailsMap) {
                     queryResult.productDetailsList.forEach { details ->
                         productDetailsMap[details.productId] = details
+                        val resolved = MonetizationConfig.resolveProduct(details.productId) ?: return@forEach
+                        val key = resolved.planKey
+                        collectedKeys.add(key)
                         val price = details.oneTimePurchaseOfferDetails?.formattedPrice
-                        val planId = MonetizationConfig.planIdFromProductId(details.productId)
-                        if (planId != null && !price.isNullOrBlank()) {
-                            collectedPrices[planId] = price
+                        if (!price.isNullOrBlank()) {
+                            collectedPrices[key] = price
                         }
                     }
                 }
@@ -186,26 +221,39 @@ class PremiumBillingManager(
         }
     }
 
-    fun launchPurchase(activity: Activity, planId: String) {
+    fun launchPurchase(activity: Activity, planKey: String) {
         if (!billingClient.isReady) {
             startConnection()
             _events.tryEmit(
                 BillingEvent.Error(
-                    messageRo = "Google Play Billing nu este conectat încă. Încearcă din nou în câteva secunde.",
-                    messageEn = "Google Play Billing is not ready yet. Please try again in a few seconds."
+                    messageRo = "Achizițiile vor fi activate după configurarea Google Play Billing.",
+                    messageEn = "Purchases will be enabled once Google Play Billing is configured."
                 )
             )
             return
         }
 
-        val productId = MonetizationConfig.productIdFromPlanId(planId)
+        val parsed = MonetizationConfig.parsePlanKey(planKey)
+        if (parsed == null) {
+            _events.tryEmit(
+                BillingEvent.Error(
+                    messageRo = "Plan invalid selectat.",
+                    messageEn = "Invalid plan selected."
+                )
+            )
+            return
+        }
+        val (tier, cycle) = parsed
+        val canonicalKey = MonetizationConfig.planKey(tier, cycle)
+        val productId = MonetizationConfig.productIdFor(tier, cycle)
         val details = synchronized(productDetailsMap) { productDetailsMap[productId] }
+
         if (details == null) {
             queryProductDetails()
             _events.tryEmit(
                 BillingEvent.Error(
-                    messageRo = "Planul nu este încă disponibil în Google Play Console ($productId).",
-                    messageEn = "This plan is not yet available in Google Play Console ($productId)."
+                    messageRo = "Achizițiile vor fi activate după configurarea Google Play Billing ($productId).",
+                    messageEn = "Purchases will be enabled once Google Play Billing is configured ($productId)."
                 )
             )
             return
@@ -215,12 +263,12 @@ class PremiumBillingManager(
             .setProductDetails(details)
 
         if (details.productType == BillingClient.ProductType.SUBS) {
-            val offerToken = details.subscriptionOfferDetails?.firstOrNull()?.offerToken
+            val offerToken = synchronized(productDetailsMap) { offerTokenMap[canonicalKey] }
             if (offerToken.isNullOrBlank()) {
                 _events.tryEmit(
                     BillingEvent.Error(
-                        messageRo = "Nu există o ofertă activă pentru acest abonament.",
-                        messageEn = "No active offer is configured for this subscription."
+                        messageRo = "Nu există un base plan '${cycle.basePlanId}' activ pentru $productId.",
+                        messageEn = "No active '${cycle.basePlanId}' base plan configured for $productId."
                     )
                 )
                 return
@@ -288,18 +336,20 @@ class PremiumBillingManager(
             }
             if (remaining.decrementAndGet() == 0) {
                 if (anyOk.get()) {
-                    val activePlan = synchronized(activeProductIds) {
-                        EntitlementResolver.resolveActivePlanId(activeProductIds)
+                    val resolved = synchronized(activeProductIds) {
+                        EntitlementResolver.resolveBestPlan(activeProductIds)
                     }
                     _state.update {
                         it.copy(
-                            activePlanId = activePlan,
-                            isPremiumActive = activePlan != null,
+                            activePlanId = resolved?.planKey,
+                            activeTierId = resolved?.tier?.id,
+                            isPremiumActive = resolved != null,
+                            hasProAccess = resolved?.tier == QodexPlanTier.PRO,
                             hasVerifiedEntitlement = true
                         )
                     }
                     if (notifyRestore) {
-                        _events.tryEmit(BillingEvent.RestoreCompleted(foundActive = activePlan != null))
+                        _events.tryEmit(BillingEvent.RestoreCompleted(foundActive = resolved != null))
                     }
                 } else if (notifyRestore) {
                     _events.tryEmit(
@@ -334,24 +384,23 @@ class PremiumBillingManager(
                             val matching = purchase.productsList
                                 .map { it.productId }
                                 .filter { it in MonetizationConfig.allPremiumProductIds }
-                            val planId = EntitlementResolver.resolveActivePlanId(matching)
-                            if (planId != null) {
+                            val resolved = EntitlementResolver.resolveBestPlan(matching)
+                            if (resolved != null) {
                                 acknowledgeIfNeeded(purchase)
                                 _state.update {
                                     it.copy(
-                                        activePlanId = planId,
+                                        activePlanId = resolved.planKey,
+                                        activeTierId = resolved.tier.id,
                                         isPremiumActive = true,
+                                        hasProAccess = resolved.tier == QodexPlanTier.PRO,
                                         hasVerifiedEntitlement = true
                                     )
                                 }
-                                _events.tryEmit(BillingEvent.PurchaseSuccess(planId))
+                                _events.tryEmit(BillingEvent.PurchaseSuccess(resolved.planKey))
                             }
                         }
 
-                        Purchase.PurchaseState.PENDING -> {
-                            sawPending = true
-                        }
-
+                        Purchase.PurchaseState.PENDING -> sawPending = true
                         else -> Unit
                     }
                 }
@@ -385,7 +434,7 @@ class PremiumBillingManager(
         val params = AcknowledgePurchaseParams.newBuilder()
             .setPurchaseToken(purchase.purchaseToken)
             .build()
-        billingClient.acknowledgePurchase(params) { /* Handled silently; re-queried on next launch if transient */ }
+        billingClient.acknowledgePurchase(params) { /* Re-queried on next launch if transient */ }
     }
 
     fun endConnection() {

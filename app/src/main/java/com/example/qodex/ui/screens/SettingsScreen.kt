@@ -48,7 +48,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import com.example.BuildConfig
+import com.example.qodex.auth.GoogleAuthState
 import com.example.qodex.model.AppLanguage
 import com.example.qodex.model.EditorFontChoice
 import com.example.qodex.model.IdeSettings
@@ -76,7 +79,11 @@ fun SettingsScreen(
     isPremium: Boolean = false,
     canRequestAds: Boolean = false,
     isAdPrivacyOptionsRequired: Boolean = false,
-    onOpenAdPrivacyOptions: () -> Unit = {}
+    onOpenAdPrivacyOptions: () -> Unit = {},
+    googleAuthState: GoogleAuthState = GoogleAuthState.SignedOut,
+    onGoogleSignIn: () -> Unit = {},
+    onGoogleSignOut: () -> Unit = {},
+    onOpenIntelligence: () -> Unit = {}
 ) {
     val palette = LocalEditorPalette.current
     val strings = LocalQodexStrings.current
@@ -110,6 +117,91 @@ fun SettingsScreen(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                // 0. Optional Google Account (never gates local editing)
+                item {
+                    SettingsSectionCard(title = if (isRo) "Cont Google (opțional)" else "Google Account (optional)") {
+                        Text(
+                            text = if (isRo)
+                                "Autentificarea este opțională. Proiectele rămân exclusiv pe dispozitiv (fără Firestore sau sincronizare cloud)."
+                            else
+                                "Sign-in is optional. Projects stay strictly on device (no Firestore or cloud sync).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.lineNumberText
+                        )
+                        when (googleAuthState) {
+                            is GoogleAuthState.SignedIn -> {
+                                InfoRow(
+                                    label = if (isRo) "Conectat" else "Signed in",
+                                    value = googleAuthState.email ?: googleAuthState.displayName ?: googleAuthState.uid.take(8)
+                                )
+                                OutlinedButton(
+                                    onClick = onGoogleSignOut,
+                                    modifier = Modifier.testTag("settings_google_sign_out_button")
+                                ) {
+                                    Text(if (isRo) "Deconectare" else "Sign out")
+                                }
+                            }
+                            GoogleAuthState.Loading -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    Text(if (isRo) "Se conectează..." else "Signing in...", color = palette.editorText)
+                                }
+                            }
+                            GoogleAuthState.Cancelled -> {
+                                Text(
+                                    if (isRo) "Autentificarea a fost anulată." else "Sign-in was cancelled.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.warningColor
+                                )
+                                Button(
+                                    onClick = onGoogleSignIn,
+                                    modifier = Modifier.testTag("settings_google_sign_in_button")
+                                ) { Text(if (isRo) "Conectează-te cu Google" else "Sign in with Google") }
+                            }
+                            GoogleAuthState.Offline -> {
+                                Text(
+                                    if (isRo) "Offline — conectarea Google necesită internet." else "Offline — Google Sign-In requires internet.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.warningColor
+                                )
+                                OutlinedButton(
+                                    onClick = onGoogleSignIn,
+                                    modifier = Modifier.testTag("settings_google_sign_in_button")
+                                ) { Text(if (isRo) "Încearcă din nou" else "Retry") }
+                            }
+                            is GoogleAuthState.Error -> {
+                                Text(
+                                    if (isRo) googleAuthState.messageRo else googleAuthState.messageEn,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.errorColor
+                                )
+                                OutlinedButton(
+                                    onClick = onGoogleSignIn,
+                                    modifier = Modifier.testTag("settings_google_sign_in_button")
+                                ) { Text(if (isRo) "Încearcă din nou" else "Retry") }
+                            }
+                            GoogleAuthState.SignedOut -> {
+                                Button(
+                                    onClick = onGoogleSignIn,
+                                    modifier = Modifier.testTag("settings_google_sign_in_button")
+                                ) { Text(if (isRo) "Conectează-te cu Google" else "Sign in with Google") }
+                            }
+                        }
+                        HorizontalDivider(color = palette.panelBorder)
+                        OutlinedButton(
+                            onClick = onOpenIntelligence,
+                            modifier = Modifier.testTag("settings_open_intelligence_button")
+                        ) {
+                            Icon(Icons.Default.WorkspacePremium, contentDescription = null, tint = PremiumGold)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("QODEX Intelligence (Pro)")
+                        }
+                    }
+                }
+
                 // 1. Aspect & Themes
                 item {
                     SettingsSectionCard(title = strings.categoryAppearance) {

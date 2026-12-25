@@ -40,7 +40,7 @@ fun NativeAdvancedAdCard(
     canRequestAds: Boolean,
     modifier: Modifier = Modifier
 ) {
-    if (isPremium || !canRequestAds) {
+    if (isPremium || !canRequestAds || MonetizationConfig.nativeAdUnitId.isBlank()) {
         return
     }
 
@@ -48,7 +48,7 @@ fun NativeAdvancedAdCard(
     val palette = LocalEditorPalette.current
     var loadedAd by remember { mutableStateOf<NativeAd?>(null) }
 
-    DisposableEffect(context) {
+    DisposableEffect(context, canRequestAds, isPremium) {
         var disposed = false
         var activeAd: NativeAd? = null
 

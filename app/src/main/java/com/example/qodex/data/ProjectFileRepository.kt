@@ -7,6 +7,10 @@ import com.example.qodex.model.ProjectInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 data class ProjectSearchMatch(
     val relativePath: String,
@@ -20,6 +24,40 @@ class ProjectFileRepository(private val context: Context) {
 
     val projectsRootDir: File
         get() = File(context.filesDir, "qodex_projects").apply { mkdirs() }
+
+    val archivesRootDir: File
+        get() = File(context.filesDir, "qodex_archives").apply { mkdirs() }
+
+    /**
+     * Validates that [target] resolves canonically inside [baseDir] (preventing path traversal,
+     * `..` escapes, and symlink escapes). Allows [baseDir] itself only when [allowBase] is true.
+     */
+    internal fun ensureContainedIn(baseDir: File, target: File, allowBase: Boolean = false): File {
+        val canonicalBase = baseDir.canonicalFile
+        val canonicalTarget = target.canonicalFile
+        val basePath = canonicalBase.path
+        val targetPath = canonicalTarget.path
+        val isInside = if (allowBase) {
+            targetPath == basePath || targetPath.startsWith(basePath + File.separator)
+        } else {
+            targetPath != basePath && targetPath.startsWith(basePath + File.separator)
+        }
+        if (!isInside) {
+            throw SecurityException("Path escapes allowed root directory: ${target.name}")
+        }
+        return canonicalTarget
+    }
+
+    internal fun validateEntryName(raw: String): String {
+        val trimmed = raw.trim()
+        require(trimmed.isNotEmpty()) { "Name cannot be empty" }
+        require(trimmed != "." && trimmed != "..") { "Invalid name" }
+        require(!trimmed.contains('/') && !trimmed.contains('\\')) { "Name cannot contain path separators" }
+        require(!trimmed.contains("..")) { "Name cannot contain parent traversal ('..')" }
+        require(!trimmed.contains('\u0000')) { "Name contains null character" }
+        require(trimmed.length <= 120) { "Name is too long" }
+        return trimmed
+    }
 
     suspend fun ensureDemoProjectExists(): ProjectInfo = withContext(Dispatchers.IO) {
         val existing = listProjects()
@@ -47,20 +85,20 @@ class ProjectFileRepository(private val context: Context) {
         ProjectInfo(
             id = demoDir.name,
             name = demoDir.name,
-            rootPath = demoDir.absolutePath,
+            rootPath = demoDir.canonicalPath,
             lastModifiedMillis = demoDir.lastModified()
         )
     }
 
     suspend fun listProjects(): List<ProjectInfo> = withContext(Dispatchers.IO) {
         projectsRootDir.listFiles()
-            ?.filter { it.isDirectory }
+            ?.filter { it.isDirectory && runCatching { ensureContainedIn(projectsRootDir, it) }.isSuccess }
             ?.sortedBy { it.name.lowercase() }
             ?.map { dir ->
                 ProjectInfo(
                     id = dir.name,
                     name = dir.name,
-                    rootPath = dir.absolutePath,
+                    rootPath = dir.canonicalPath,
                     lastModifiedMillis = dir.lastModified()
                 )
             }
@@ -69,11 +107,10 @@ class ProjectFileRepository(private val context: Context) {
 
     suspend fun createProject(rawName: String): Result<ProjectInfo> = withContext(Dispatchers.IO) {
         runCatching {
-            val cleanName = sanitizeName(rawName)
-            require(cleanName.isNotEmpty()) { "Invalid project name" }
-            val dir = File(projectsRootDir, cleanName)
+            val cleanName = validateEntryName(rawName)
+            val dir = ensureContainedIn(projectsRootDir, File(projectsRootDir, cleanName))
             require(!dir.exists()) { "Project already exists" }
-            dir.mkdirs()
+            require(dir.mkdirs()) { "Could not create project directory" }
             File(dir, "main.py").writeText(
                 """
                 # $cleanName - QODEX Offline Project
@@ -96,14 +133,83 @@ class ProjectFileRepository(private val context: Context) {
             ProjectInfo(
                 id = dir.name,
                 name = dir.name,
-                rootPath = dir.absolutePath,
+                rootPath = dir.canonicalPath,
                 lastModifiedMillis = dir.lastModified()
             )
         }
     }
 
+    suspend fun renameProject(projectRootPath: String, newRawName: String): Result<ProjectInfo> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val cleanName = validateEntryName(newRawName)
+                val source = ensureContainedIn(projectsRootDir, File(projectRootPath))
+                require(source.exists() && source.isDirectory) { "Project not found" }
+                val target = ensureContainedIn(projectsRootDir, File(projectsRootDir, cleanName))
+                require(source.canonicalPath != target.canonicalPath) { "Name is unchanged" }
+                require(!target.exists()) { "A project with this name already exists" }
+                require(source.renameTo(target)) { "Could not rename project" }
+                ProjectInfo(
+                    id = target.name,
+                    name = target.name,
+                    rootPath = target.canonicalPath,
+                    lastModifiedMillis = target.lastModified()
+                )
+            }
+        }
+
+    suspend fun deleteProject(projectRootPath: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val target = ensureContainedIn(projectsRootDir, File(projectRootPath))
+            require(target.exists() && target.isDirectory) { "Project not found" }
+            require(target.deleteRecursively()) { "Could not delete project" }
+        }
+    }
+
+    /**
+     * Archives a local project into a private ZIP snapshot inside `filesDir/qodex_archives`
+     * without deleting the live project unless [removeOriginal] is explicitly true.
+     */
+    suspend fun archiveProject(
+        projectRootPath: String,
+        removeOriginal: Boolean = false
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val source = ensureContainedIn(projectsRootDir, File(projectRootPath))
+            require(source.exists() && source.isDirectory) { "Project not found" }
+            val timestamp = System.currentTimeMillis()
+            val archiveName = "${source.name}_$timestamp.zip"
+            val archiveFile = ensureContainedIn(archivesRootDir, File(archivesRootDir, archiveName))
+
+            ZipOutputStream(FileOutputStream(archiveFile)).use { zos ->
+                val files = source.walkTopDown().filter { it.isFile }.toList()
+                for (file in files) {
+                    val safeFile = ensureContainedIn(source, file)
+                    val entryName = safeFile.relativeTo(source).path.replace('\\', '/')
+                    zos.putNextEntry(ZipEntry(entryName))
+                    safeFile.inputStream().use { it.copyTo(zos) }
+                    zos.closeEntry()
+                }
+            }
+            if (removeOriginal) {
+                if (!source.deleteRecursively()) {
+                    throw IOException("Archive created, but original project could not be removed")
+                }
+            }
+            archiveFile
+        }
+    }
+
+    suspend fun listArchivedProjects(): List<File> = withContext(Dispatchers.IO) {
+        archivesRootDir.listFiles()
+            ?.filter { it.isFile && it.extension.equals("zip", ignoreCase = true) }
+            ?.sortedByDescending { it.lastModified() }
+            ?: emptyList()
+    }
+
     suspend fun loadFileTree(projectRootPath: String): List<FileNode> = withContext(Dispatchers.IO) {
-        val root = File(projectRootPath)
+        val root = runCatching { ensureContainedIn(projectsRootDir, File(projectRootPath)) }.getOrNull()
+            ?: return@withContext emptyList()
         if (!root.exists() || !root.isDirectory) return@withContext emptyList()
         buildTreeChildren(root, root)
     }
@@ -111,13 +217,14 @@ class ProjectFileRepository(private val context: Context) {
     private fun buildTreeChildren(rootDir: File, currentDir: File): List<FileNode> {
         val children = currentDir.listFiles() ?: return emptyList()
         return children
+            .filter { runCatching { ensureContainedIn(rootDir, it) }.isSuccess }
             .sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
             .map { file ->
                 val relPath = file.relativeTo(rootDir).path.replace('\\', '/')
                 FileNode(
                     name = file.name,
                     relativePath = relPath,
-                    absolutePath = file.absolutePath,
+                    absolutePath = file.canonicalPath,
                     isDirectory = file.isDirectory,
                     sizeBytes = if (file.isFile) file.length() else 0L,
                     language = CodeLanguage.fromFileName(file.name),
@@ -126,17 +233,24 @@ class ProjectFileRepository(private val context: Context) {
             }
     }
 
-    suspend fun readFile(absolutePath: String): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            val file = File(absolutePath)
-            require(file.exists() && file.isFile) { "File not found" }
-            file.readText()
+    suspend fun readFile(absolutePath: String, projectRootPath: String? = null): Result<String> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val base = if (projectRootPath != null) File(projectRootPath) else projectsRootDir
+                val file = ensureContainedIn(base, File(absolutePath))
+                require(file.exists() && file.isFile) { "File not found" }
+                file.readText()
+            }
         }
-    }
 
-    suspend fun writeFile(absolutePath: String, content: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun writeFile(
+        absolutePath: String,
+        content: String,
+        projectRootPath: String? = null
+    ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val file = File(absolutePath)
+            val base = if (projectRootPath != null) File(projectRootPath) else projectsRootDir
+            val file = ensureContainedIn(base, File(absolutePath))
             file.parentFile?.mkdirs()
             file.writeText(content)
         }
@@ -145,12 +259,15 @@ class ProjectFileRepository(private val context: Context) {
     suspend fun createEntry(
         parentDirPath: String,
         rawName: String,
-        isDirectory: Boolean
+        isDirectory: Boolean,
+        projectRootPath: String? = null
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
-            val clean = sanitizeName(rawName)
-            require(clean.isNotEmpty()) { "Invalid name" }
-            val target = File(parentDirPath, clean)
+            val clean = validateEntryName(rawName)
+            val base = if (projectRootPath != null) File(projectRootPath) else projectsRootDir
+            val safeParent = ensureContainedIn(base, File(parentDirPath), allowBase = true)
+            require(safeParent.exists() && safeParent.isDirectory) { "Parent folder does not exist" }
+            val target = ensureContainedIn(safeParent, File(safeParent, clean))
             require(!target.exists()) { "Entry already exists" }
             if (isDirectory) {
                 require(target.mkdirs()) { "Could not create directory" }
@@ -163,49 +280,135 @@ class ProjectFileRepository(private val context: Context) {
         }
     }
 
-    suspend fun renameEntry(absolutePath: String, newRawName: String): Result<File> = withContext(Dispatchers.IO) {
+    suspend fun renameEntry(
+        absolutePath: String,
+        newRawName: String,
+        projectRootPath: String? = null
+    ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
-            val clean = sanitizeName(newRawName)
-            require(clean.isNotEmpty()) { "Invalid name" }
-            val source = File(absolutePath)
+            val clean = validateEntryName(newRawName)
+            val base = if (projectRootPath != null) File(projectRootPath) else projectsRootDir
+            val source = ensureContainedIn(base, File(absolutePath))
             require(source.exists()) { "Source does not exist" }
-            val target = File(source.parentFile, clean)
+            val parent = source.parentFile ?: throw SecurityException("Missing parent directory")
+            val target = ensureContainedIn(base, File(parent, clean))
+            require(source.canonicalPath != target.canonicalPath) { "Name is unchanged" }
             require(!target.exists()) { "Target name already exists" }
             require(source.renameTo(target)) { "Rename failed" }
             target
         }
     }
 
-    suspend fun deleteEntry(absolutePath: String): Result<Unit> = withContext(Dispatchers.IO) {
+    /**
+     * Safely moves a file or directory into [targetDirPath] inside the same project root.
+     */
+    suspend fun moveEntry(
+        sourceAbsolutePath: String,
+        targetDirPath: String,
+        projectRootPath: String
+    ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
-            val target = File(absolutePath)
+            val root = ensureContainedIn(projectsRootDir, File(projectRootPath))
+            val source = ensureContainedIn(root, File(sourceAbsolutePath))
+            val targetDir = ensureContainedIn(root, File(targetDirPath), allowBase = true)
+            require(source.exists()) { "Source does not exist" }
+            require(targetDir.exists() && targetDir.isDirectory) { "Destination folder does not exist" }
+            if (source.isDirectory) {
+                val srcPrefix = source.canonicalPath + File.separator
+                require(
+                    targetDir.canonicalPath != source.canonicalPath &&
+                        !targetDir.canonicalPath.startsWith(srcPrefix)
+                ) { "Cannot move a folder into itself" }
+            }
+            val dest = ensureContainedIn(targetDir, File(targetDir, source.name))
+            require(source.canonicalPath != dest.canonicalPath) { "Already in destination folder" }
+            require(!dest.exists()) { "An item with the same name already exists in destination" }
+            if (!source.renameTo(dest)) {
+                if (source.isDirectory) {
+                    require(source.copyRecursively(dest, overwrite = false)) { "Move failed" }
+                    source.deleteRecursively()
+                } else {
+                    source.copyTo(dest, overwrite = false)
+                    source.delete()
+                }
+            }
+            dest
+        }
+    }
+
+    suspend fun deleteEntry(
+        absolutePath: String,
+        projectRootPath: String? = null
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val base = if (projectRootPath != null) File(projectRootPath) else projectsRootDir
+            val target = ensureContainedIn(base, File(absolutePath))
             require(target.exists()) { "Target does not exist" }
             val deleted = if (target.isDirectory) target.deleteRecursively() else target.delete()
             require(deleted) { "Delete failed" }
         }
     }
 
+    suspend fun listDirectoriesInProject(projectRootPath: String): List<FileNode> =
+        withContext(Dispatchers.IO) {
+            val root = runCatching { ensureContainedIn(projectsRootDir, File(projectRootPath)) }.getOrNull()
+                ?: return@withContext emptyList()
+            if (!root.exists() || !root.isDirectory) return@withContext emptyList()
+            val dirs = mutableListOf(
+                FileNode(
+                    name = "/ (${root.name})",
+                    relativePath = "",
+                    absolutePath = root.canonicalPath,
+                    isDirectory = true,
+                    sizeBytes = 0L,
+                    language = CodeLanguage.TEXT
+                )
+            )
+            root.walkTopDown()
+                .filter { it.isDirectory && it.canonicalPath != root.canonicalPath }
+                .filter { runCatching { ensureContainedIn(root, it) }.isSuccess }
+                .sortedBy { it.relativeTo(root).path.lowercase() }
+                .forEach { dir ->
+                    val rel = dir.relativeTo(root).path.replace('\\', '/')
+                    dirs.add(
+                        FileNode(
+                            name = rel,
+                            relativePath = rel,
+                            absolutePath = dir.canonicalPath,
+                            isDirectory = true,
+                            sizeBytes = 0L,
+                            language = CodeLanguage.TEXT
+                        )
+                    )
+                }
+            dirs
+        }
+
     suspend fun searchInProject(projectRootPath: String, query: String): List<ProjectSearchMatch> =
         withContext(Dispatchers.IO) {
             if (query.isBlank()) return@withContext emptyList()
-            val root = File(projectRootPath)
+            val root = runCatching { ensureContainedIn(projectsRootDir, File(projectRootPath)) }.getOrNull()
+                ?: return@withContext emptyList()
             if (!root.exists()) return@withContext emptyList()
             val results = mutableListOf<ProjectSearchMatch>()
             root.walkTopDown()
                 .filter { it.isFile && it.length() < 512_000 }
+                .filter { runCatching { ensureContainedIn(root, it) }.isSuccess }
                 .forEach { file ->
                     val rel = file.relativeTo(root).path.replace('\\', '/')
-                    file.readLines().forEachIndexed { idx, line ->
-                        if (line.contains(query, ignoreCase = true)) {
-                            results.add(
-                                ProjectSearchMatch(
-                                    relativePath = rel,
-                                    absolutePath = file.absolutePath,
-                                    fileName = file.name,
-                                    lineNumber = idx + 1,
-                                    linePreview = line.trim().take(120)
+                    runCatching {
+                        file.readLines().forEachIndexed { idx, line ->
+                            if (line.contains(query, ignoreCase = true)) {
+                                results.add(
+                                    ProjectSearchMatch(
+                                        relativePath = rel,
+                                        absolutePath = file.canonicalPath,
+                                        fileName = file.name,
+                                        lineNumber = idx + 1,
+                                        linePreview = line.trim().take(120)
+                                    )
                                 )
-                            )
+                            }
                         }
                     }
                 }
@@ -213,13 +416,13 @@ class ProjectFileRepository(private val context: Context) {
         }
 
     fun getAllProjectFiles(projectRootPath: String): List<File> {
-        val root = File(projectRootPath)
+        val root = runCatching { ensureContainedIn(projectsRootDir, File(projectRootPath)) }.getOrNull()
+            ?: return emptyList()
         if (!root.exists()) return emptyList()
-        return root.walkTopDown().filter { it.isFile }.toList()
+        return root.walkTopDown()
+            .filter { it.isFile && runCatching { ensureContainedIn(root, it) }.isSuccess }
+            .toList()
     }
-
-    private fun sanitizeName(raw: String): String =
-        raw.trim().replace("/", "").replace("\\", "").replace("..", "")
 
     private fun defaultTemplateFor(fileName: String): String {
         return when (CodeLanguage.fromFileName(fileName)) {

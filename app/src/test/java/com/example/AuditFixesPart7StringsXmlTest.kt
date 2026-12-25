@@ -45,14 +45,15 @@ class AuditFixesPart7StringsXmlTest {
             "Are you sure you want to delete \"main.py\"? This action cannot be undone.",
             en.confirmDeleteMessage("main.py")
         )
-        // Verify preserved entries in EN block remain unchanged
-        assertEquals("Închide", en.close)
-        assertEquals("Premium lunar", en.planMonthlyTitle)
-        assertEquals("Premium anual", en.planAnnualTitle)
-        assertEquals("Economisești ~35%", en.annualSavingsBadge)
-        assertEquals("Alege Premium lunar", en.chooseMonthly)
-        assertEquals("Alege Premium anual", en.chooseAnnual)
-        assertEquals("Cumpără definitiv", en.buyLifetime)
+        // Verify translated EN entries match English cleanly
+        assertEquals("Close", en.close)
+        assertEquals("Monthly plan", en.planMonthlyTitle)
+        assertEquals("Annual plan", en.planAnnualTitle)
+        assertEquals("Lifetime access", en.planLifetimeTitle)
+        assertEquals("Save up to 25%", en.annualSavingsBadge)
+        assertEquals("Choose Monthly", en.chooseMonthly)
+        assertEquals("Choose Annual", en.chooseAnnual)
+        assertEquals("Buy Lifetime", en.buyLifetime)
         // Verify synced EN labels matching updated RO strings
         assertEquals("Limbă", ro.uiLanguageLabel)
         assertEquals("Language", en.uiLanguageLabel)

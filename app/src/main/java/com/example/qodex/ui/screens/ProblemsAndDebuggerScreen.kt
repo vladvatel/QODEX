@@ -18,19 +18,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SouthEast
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,6 +43,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -45,6 +51,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -59,12 +66,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.qodex.engine.DiagnosticCoverage
+import com.example.qodex.engine.DiagnosticGuideEntry
+import com.example.qodex.engine.DiagnosticLibrary
 import com.example.qodex.model.AppLanguage
 import com.example.qodex.model.DebuggerState
 import com.example.qodex.model.DiagnosticIssue
 import com.example.qodex.model.EditorTab
 import com.example.qodex.model.IssueSeverity
 import com.example.qodex.model.LocalQodexStrings
+import com.example.qodex.monetization.NativeAdvancedAdCard
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalEditorPalette
 
@@ -76,6 +87,11 @@ fun ProblemsAndDebuggerScreen(
     debuggerState: DebuggerState,
     appLanguage: AppLanguage,
     initialTab: Int = 0,
+    isScanning: Boolean = false,
+    scanProgressScanned: Int = 0,
+    scanProgressTotal: Int = 0,
+    isPremium: Boolean = false,
+    canRequestAds: Boolean = false,
     onBack: () -> Unit,
     onJumpToIssue: (relativePath: String, line: Int) -> Unit,
     onPrepareDebug: () -> Unit,
@@ -127,6 +143,11 @@ fun ProblemsAndDebuggerScreen(
                 ProblemsSection(
                     diagnostics = diagnostics,
                     appLanguage = appLanguage,
+                    isScanning = isScanning,
+                    scanProgressScanned = scanProgressScanned,
+                    scanProgressTotal = scanProgressTotal,
+                    isPremium = isPremium,
+                    canRequestAds = canRequestAds,
                     onJumpToIssue = onJumpToIssue
                 )
             } else {
@@ -134,6 +155,8 @@ fun ProblemsAndDebuggerScreen(
                     openTabs = openTabs,
                     debuggerState = debuggerState,
                     appLanguage = appLanguage,
+                    isPremium = isPremium,
+                    canRequestAds = canRequestAds,
                     onContinueDebug = onContinueDebug,
                     onDebugAction = onDebugAction
                 )
@@ -146,11 +169,18 @@ fun ProblemsAndDebuggerScreen(
 private fun ProblemsSection(
     diagnostics: List<DiagnosticIssue>,
     appLanguage: AppLanguage,
+    isScanning: Boolean,
+    scanProgressScanned: Int,
+    scanProgressTotal: Int,
+    isPremium: Boolean,
+    canRequestAds: Boolean,
     onJumpToIssue: (relativePath: String, line: Int) -> Unit
 ) {
     val palette = LocalEditorPalette.current
     val strings = LocalQodexStrings.current
+    val isRo = appLanguage == AppLanguage.RO
     var filter by remember { mutableStateOf<IssueSeverity?>(null) }
+    var explainedIssue by remember { mutableStateOf<DiagnosticIssue?>(null) }
 
     val filtered = remember(diagnostics, filter) {
         if (filter == null) diagnostics else diagnostics.filter { it.severity == filter }
@@ -162,6 +192,25 @@ private fun ProblemsSection(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        if (isScanning) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = if (isRo)
+                        "Scanare proiect: $scanProgressScanned / $scanProgressTotal fișiere..."
+                    else
+                        "Scanning project: $scanProgressScanned / $scanProgressTotal files...",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.accent
+                )
+                LinearProgressIndicator(
+                    progress = {
+                        if (scanProgressTotal > 0) (scanProgressScanned.toFloat() / scanProgressTotal).coerceIn(0f, 1f) else 0f
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = filter == IssueSeverity.ERROR,
@@ -182,13 +231,32 @@ private fun ProblemsSection(
 
         if (filtered.isEmpty()) {
             Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.CheckCircleOutline, contentDescription = null, tint = palette.stringColor, modifier = Modifier.size(44.dp))
                     Text(strings.noIssuesFound, style = MaterialTheme.typography.bodyLarge, color = palette.lineNumberText)
+                    val catalogCount = DiagnosticLibrary.totalLoadedCount()
+                    if (catalogCount > 0) {
+                        Text(
+                            text = if (isRo)
+                                "Bibliotecă offline încărcată: $catalogCount diagnostice de referință."
+                            else
+                                "Offline library loaded: $catalogCount reference diagnostics.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.lineNumberText
+                        )
+                    }
                 }
+            }
+            if (!isPremium && canRequestAds) {
+                NativeAdvancedAdCard(
+                    isPremium = isPremium,
+                    canRequestAds = canRequestAds
+                )
             }
         } else {
             LazyColumn(
@@ -206,36 +274,216 @@ private fun ProblemsSection(
                         IssueSeverity.WARNING -> palette.warningColor
                         IssueSeverity.INFORMATION -> palette.accent
                     }
-                    val msg = if (appLanguage == AppLanguage.RO) issue.messageRo else issue.messageEn
+                    val msg = if (isRo) issue.messageRo else issue.messageEn
+                    val locationLabel = when {
+                        issue.line != null && issue.column != null -> "${issue.relativePath}:${issue.line}:${issue.column}"
+                        issue.line != null -> "${issue.relativePath}:${issue.line}"
+                        else -> "${issue.relativePath} • ${if (isRo) "poziție indisponibilă" else "position unavailable"}"
+                    }
 
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(palette.panelBackground, RoundedCornerShape(12.dp))
                             .border(1.dp, palette.panelBorder, RoundedCornerShape(12.dp))
-                            .clickable { onJumpToIssue(issue.relativePath, issue.line) }
+                            .clickable(enabled = issue.line != null) {
+                                issue.line?.let { onJumpToIssue(issue.relativePath, it) }
+                            }
                             .padding(12.dp),
-                        verticalAlignment = Alignment.Top
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(icon, contentDescription = issue.severity.name, tint = iconTint, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "${issue.relativePath}:${issue.line}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = palette.accent
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = msg,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.editorText
-                            )
+                        Row(verticalAlignment = Alignment.Top) {
+                            Icon(icon, contentDescription = issue.severity.name, tint = iconTint, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = locationLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = palette.accent
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = msg,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.editorText
+                                )
+                                issue.originalMessage?.takeIf { it.isNotBlank() }?.let { raw ->
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = raw,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                                        color = palette.lineNumberText
+                                    )
+                                }
+                            }
                         }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(
+                                onClick = { explainedIssue = issue },
+                                modifier = Modifier.testTag("explain_issue_button_${issue.ruleId ?: "generic"}")
+                            ) {
+                                Icon(Icons.Default.HelpOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(if (isRo) "Explică problema" else "Explain issue")
+                            }
+                        }
+                    }
+                }
+
+                if (!isPremium && canRequestAds) {
+                    item {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        NativeAdvancedAdCard(
+                            isPremium = isPremium,
+                            canRequestAds = canRequestAds
+                        )
                     }
                 }
             }
         }
+    }
+
+    explainedIssue?.let { issue ->
+        val guide = DiagnosticLibrary.findByRuleId(issue.ruleId)
+            ?: issue.originalMessage?.let { DiagnosticLibrary.findByOriginalIdentifier(it) }
+        OfflineDiagnosticGuideDialog(
+            issue = issue,
+            guide = guide,
+            appLanguage = appLanguage,
+            onDismiss = { explainedIssue = null }
+        )
+    }
+}
+
+/**
+ * Fixed editorial bubble-style offline guide (NO free-text input, NO AI claims, NO network).
+ */
+@Composable
+private fun OfflineDiagnosticGuideDialog(
+    issue: DiagnosticIssue,
+    guide: DiagnosticGuideEntry?,
+    appLanguage: AppLanguage,
+    onDismiss: () -> Unit
+) {
+    val palette = LocalEditorPalette.current
+    val strings = LocalQodexStrings.current
+    val isRo = appLanguage == AppLanguage.RO
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.panelBackground,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Default.MenuBook, contentDescription = null, tint = palette.accent)
+                Column {
+                    Text(
+                        text = if (isRo) "Ghid offline QODEX" else "QODEX Offline Guide",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = palette.editorText
+                    )
+                    Text(
+                        text = if (isRo)
+                            "Bibliotecă locală fixă (${DiagnosticLibrary.totalLoadedCount()} intrări) — nu este AI generativ"
+                        else
+                            "Fixed local library (${DiagnosticLibrary.totalLoadedCount()} entries) — not generative AI",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.lineNumberText
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GuideBubble(
+                    label = if (isRo) "Identificator" else "Identifier",
+                    text = guide?.originalIdentifier ?: issue.originalMessage ?: issue.ruleId ?: "—",
+                    monospace = true
+                )
+                GuideBubble(
+                    label = if (isRo) "Explicație" else "Explanation",
+                    text = when {
+                        guide != null -> if (isRo) guide.explanationRo else guide.explanationEn
+                        else -> if (isRo) issue.messageRo else issue.messageEn
+                    }
+                )
+                if (guide != null) {
+                    val cause = if (isRo) guide.causeRo else guide.causeEn
+                    if (cause.isNotBlank()) {
+                        GuideBubble(label = if (isRo) "Cauză probabilă" else "Probable cause", text = cause)
+                    }
+                    if (guide.badExample.isNotBlank()) {
+                        GuideBubble(
+                            label = if (isRo) "Exemplu greșit" else "Wrong example",
+                            text = guide.badExample,
+                            monospace = true
+                        )
+                    }
+                    if (guide.goodExample.isNotBlank()) {
+                        GuideBubble(
+                            label = if (isRo) "Exemplu corect" else "Correct example",
+                            text = guide.goodExample,
+                            monospace = true
+                        )
+                    }
+                    val guidance = if (isRo) guide.guidanceRo else guide.guidanceEn
+                    if (guidance.isNotBlank()) {
+                        GuideBubble(label = if (isRo) "Îndrumare" else "Guidance", text = guidance)
+                    }
+                    val statusText = if (guide.coverage == DiagnosticCoverage.ACTIVE_DETECTOR) {
+                        if (isRo) "Statut: Detector activ offline" else "Status: Active offline detector"
+                    } else {
+                        if (isRo) "Statut: Intrare de catalog (necesită compilator/runtime extern)"
+                        else "Status: Catalog entry (requires external compiler/runtime)"
+                    }
+                    Text(statusText, style = MaterialTheme.typography.labelSmall, color = palette.accent)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag("offline_guide_close_button")) {
+                Text(strings.close)
+            }
+        }
+    )
+}
+
+@Composable
+private fun GuideBubble(label: String, text: String, monospace: Boolean = false) {
+    val palette = LocalEditorPalette.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(palette.panelSurface, RoundedCornerShape(12.dp))
+            .border(1.dp, palette.panelBorder, RoundedCornerShape(12.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = palette.accent
+        )
+        Text(
+            text = text,
+            style = if (monospace) {
+                MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily)
+            } else {
+                MaterialTheme.typography.bodySmall
+            },
+            color = palette.editorText
+        )
     }
 }
 
@@ -244,6 +492,8 @@ private fun DebuggerSection(
     openTabs: List<EditorTab>,
     debuggerState: DebuggerState,
     appLanguage: AppLanguage,
+    isPremium: Boolean,
+    canRequestAds: Boolean,
     onContinueDebug: () -> Unit,
     onDebugAction: (String) -> Unit
 ) {
@@ -261,7 +511,6 @@ private fun DebuggerSection(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Controls
         item {
             Column(
                 modifier = Modifier
@@ -330,7 +579,6 @@ private fun DebuggerSection(
             }
         }
 
-        // Execution state panel
         item {
             Column(
                 modifier = Modifier
@@ -355,7 +603,6 @@ private fun DebuggerSection(
             }
         }
 
-        // Breakpoints panel
         item {
             Column(
                 modifier = Modifier
@@ -399,7 +646,6 @@ private fun DebuggerSection(
             }
         }
 
-        // Variables panel
         item {
             Column(
                 modifier = Modifier
@@ -432,6 +678,15 @@ private fun DebuggerSection(
                         }
                     }
                 }
+            }
+        }
+
+        if (!isPremium && canRequestAds) {
+            item {
+                NativeAdvancedAdCard(
+                    isPremium = isPremium,
+                    canRequestAds = canRequestAds
+                )
             }
         }
     }

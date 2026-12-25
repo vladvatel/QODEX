@@ -43,7 +43,8 @@ class AuditFixesPart2Test {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         app = ApplicationProvider.getApplicationContext()
-        tempRoot = Files.createTempDirectory("qodex_vm_test").toFile()
+        val projectsRoot = File(app.filesDir, "qodex_projects").apply { mkdirs() }
+        tempRoot = Files.createTempDirectory(projectsRoot.toPath(), "qodex_vm_test").toFile()
     }
 
     @After

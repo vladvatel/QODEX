@@ -91,7 +91,8 @@ fun QodexTopBar(
     onOpenProblemsAndDebug: () -> Unit,
     onOpenImportExport: () -> Unit,
     onOpenDeveloperProfiles: () -> Unit,
-    onToggleLanguage: () -> Unit
+    onToggleLanguage: () -> Unit,
+    onOpenIntelligence: () -> Unit = {}
 ) {
     val palette = LocalEditorPalette.current
     val strings = LocalQodexStrings.current
@@ -147,6 +148,14 @@ fun QodexTopBar(
                         onClick = {
                             menuExpanded = false
                             onOpenProblemsAndDebug()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("QODEX Intelligence (Pro)") },
+                        leadingIcon = { Icon(Icons.Default.WorkspacePremium, contentDescription = null, tint = PremiumGold) },
+                        onClick = {
+                            menuExpanded = false
+                            onOpenIntelligence()
                         }
                     )
                     DropdownMenuItem(

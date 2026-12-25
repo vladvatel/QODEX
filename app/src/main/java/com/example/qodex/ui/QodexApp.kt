@@ -52,7 +52,6 @@ import androidx.navigation.navArgument
 import com.example.qodex.model.AppLanguage
 import com.example.qodex.model.FileNode
 import com.example.qodex.model.IssueSeverity
-import com.example.qodex.monetization.AdaptiveBannerAdSlot
 import com.example.qodex.ui.components.CodeEditorArea
 import com.example.qodex.ui.components.EditorActionToolbar
 import com.example.qodex.ui.components.IdeStatusBar
@@ -67,6 +66,7 @@ import com.example.qodex.ui.screens.ImportExportScreen
 import com.example.qodex.ui.screens.LanguagesScreen
 import com.example.qodex.ui.screens.PremiumScreen
 import com.example.qodex.ui.screens.ProblemsAndDebuggerScreen
+import com.example.qodex.ui.screens.QodexIntelligenceChatScreen
 import com.example.qodex.ui.screens.SettingsScreen
 import com.example.qodex.viewmodel.QodexViewModel
 import com.example.ui.theme.LocalEditorPalette
@@ -81,7 +81,13 @@ object QodexRoutes {
     const val ROUTE_PROBLEMS_BASE = "problems"
     const val ROUTE_PROBLEMS = "problems/{tab}"
     const val ROUTE_PREMIUM = "premium"
+    const val ROUTE_PREMIUM_PATTERN = "premium?requiredPlanId={requiredPlanId}"
+    const val ROUTE_INTELLIGENCE = "intelligence"
     const val ROUTE_IMPORT_EXPORT = "import_export"
+
+    fun premiumRoute(requiredPlanId: String? = null): String =
+        if (requiredPlanId.isNullOrBlank()) ROUTE_PREMIUM
+        else "premium?requiredPlanId=$requiredPlanId"
 }
 
 @Composable
@@ -92,40 +98,16 @@ fun QodexApp(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val billingState by viewModel.billingState.collectAsStateWithLifecycle()
     val adsState by viewModel.adsState.collectAsStateWithLifecycle()
+    val googleAuthState by viewModel.googleAuthState.collectAsStateWithLifecycle()
+    val intelligenceState by viewModel.intelligenceState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val context = LocalContext.current
     val activity = remember(context) { context.findHostingActivity() }
-    val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(activity) {
         if (activity != null) {
             viewModel.initializeMonetization(activity)
-        }
-    }
-
-    DisposableEffect(lifecycleOwner, activity) {
-        var wasInBackground = false
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_STOP -> {
-                    if (activity?.isChangingConfigurations != true) {
-                        wasInBackground = true
-                    }
-                }
-
-                Lifecycle.Event.ON_START -> {
-                    if (wasInBackground && activity != null) {
-                        wasInBackground = false
-                        viewModel.maybeShowAppOpenAd(activity)
-                    }
-                }
-
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.attemptSilentGoogleSignIn(activity)
         }
     }
 
@@ -159,14 +141,22 @@ fun QodexApp(
                                 activeProject = uiState.activeProject,
                                 fileTree = uiState.fileTree,
                                 activeFilePath = uiState.activeTab?.filePath,
+                                appLanguage = settings.appLanguage,
+                                hasUnsavedChanges = uiState.hasUnsavedChanges,
+                                isPremium = uiState.isPremium,
+                                canRequestAds = adsState.canRequestAds,
                                 onSelectProject = { project ->
                                     viewModel.selectProject(project)
                                     scope.launch { drawerState.close() }
                                 },
                                 onCreateProject = viewModel::createProject,
+                                onRenameProject = viewModel::renameProject,
+                                onArchiveProject = viewModel::archiveProject,
+                                onDeleteProject = viewModel::deleteProject,
                                 onOpenFile = { node -> viewModel.openFileInTab(node.absolutePath) },
                                 onCreateEntry = viewModel::createFileOrFolder,
                                 onRenameEntry = viewModel::renameEntry,
+                                onMoveEntry = viewModel::moveEntry,
                                 onDeleteEntry = viewModel::deleteEntry,
                                 onOpenImportExport = { navController.navigate(QodexRoutes.ROUTE_IMPORT_EXPORT) },
                                 onCloseDrawer = { scope.launch { drawerState.close() } }
@@ -186,7 +176,7 @@ fun QodexApp(
                                 onOpenExplorer = { scope.launch { drawerState.open() } },
                                 onOpenSearch = { viewModel.setProjectSearchModalVisible(true) },
                                 onOpenSettings = { navController.navigate(QodexRoutes.ROUTE_SETTINGS) },
-                                onOpenPremium = { navController.navigate(QodexRoutes.ROUTE_PREMIUM) },
+                                onOpenPremium = { navController.navigate(QodexRoutes.premiumRoute()) },
                                 onOpenLanguages = { navController.navigate(QodexRoutes.ROUTE_LANGUAGES) },
                                 onOpenProblemsAndDebug = { navController.navigate("${QodexRoutes.ROUTE_PROBLEMS_BASE}/0") },
                                 onOpenImportExport = { navController.navigate(QodexRoutes.ROUTE_IMPORT_EXPORT) },
@@ -194,7 +184,8 @@ fun QodexApp(
                                 onToggleLanguage = {
                                     val next = if (settings.appLanguage == AppLanguage.RO) AppLanguage.EN else AppLanguage.RO
                                     viewModel.updateAppLanguage(next)
-                                }
+                                },
+                                onOpenIntelligence = { navController.navigate(QodexRoutes.ROUTE_INTELLIGENCE) }
                             )
 
                             val errorCount = uiState.diagnostics.count { it.severity == IssueSeverity.ERROR }
@@ -272,11 +263,6 @@ fun QodexApp(
                                 isTerminalVisible = uiState.isTerminalVisible,
                                 onToggleTerminal = viewModel::toggleTerminalVisibility
                             )
-
-                            AdaptiveBannerAdSlot(
-                                isPremium = uiState.isPremium,
-                                canRequestAds = adsState.canRequestAds
-                            )
                         }
                     }
                 }
@@ -305,7 +291,13 @@ fun QodexApp(
                         isAdPrivacyOptionsRequired = adsState.isPrivacyOptionsRequired,
                         onOpenAdPrivacyOptions = {
                             if (activity != null) viewModel.showAdPrivacyOptions(activity)
-                        }
+                        },
+                        googleAuthState = googleAuthState,
+                        onGoogleSignIn = {
+                            if (activity != null) viewModel.signInWithGoogle(activity)
+                        },
+                        onGoogleSignOut = viewModel::signOutGoogle,
+                        onOpenIntelligence = { navController.navigate(QodexRoutes.ROUTE_INTELLIGENCE) }
                     )
                 }
 
@@ -316,10 +308,7 @@ fun QodexApp(
                         appLanguage = settings.appLanguage,
                         isPremium = uiState.isPremium,
                         canRequestAds = adsState.canRequestAds,
-                        onBack = {
-                            navController.popBackStack()
-                            if (activity != null) viewModel.maybeShowInterstitial(activity)
-                        }
+                        onBack = { navController.popBackStack() }
                     )
                 }
 
@@ -334,6 +323,11 @@ fun QodexApp(
                         debuggerState = uiState.debuggerState,
                         appLanguage = settings.appLanguage,
                         initialTab = initialTab,
+                        isScanning = uiState.isScanningDiagnostics,
+                        scanProgressScanned = uiState.scanProgressScanned,
+                        scanProgressTotal = uiState.scanProgressTotal,
+                        isPremium = uiState.isPremium,
+                        canRequestAds = adsState.canRequestAds,
                         onBack = { navController.popBackStack() },
                         onJumpToIssue = { relPath, line ->
                             val root = uiState.activeProject?.rootPath
@@ -348,16 +342,29 @@ fun QodexApp(
                     )
                 }
 
-                composable(QodexRoutes.ROUTE_PREMIUM) {
+                composable(
+                    route = QodexRoutes.ROUTE_PREMIUM_PATTERN,
+                    arguments = listOf(
+                        navArgument("requiredPlanId") {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        }
+                    )
+                ) { backStackEntry ->
+                    val requiredPlanId = backStackEntry.arguments?.getString("requiredPlanId")
                     PremiumScreen(
                         appLanguage = settings.appLanguage,
                         isPremium = uiState.isPremium,
                         activePlanId = uiState.activePlanId,
                         planPrices = billingState.planPrices,
+                        availablePlanKeys = billingState.availablePlanKeys,
+                        isBillingConfigured = billingState.areProductsConfigured,
                         isPurchaseInProgress = billingState.isPurchaseInProgress,
-                        onSelectPlan = { planId ->
+                        requiredPlanId = requiredPlanId,
+                        onSelectPlan = { planKey ->
                             if (activity != null) {
-                                viewModel.purchasePlan(activity, planId)
+                                viewModel.purchasePlan(activity, planKey)
                             }
                         },
                         onRestorePurchases = viewModel::restorePurchases,
@@ -374,14 +381,28 @@ fun QodexApp(
                     )
                 }
 
+                composable(QodexRoutes.ROUTE_INTELLIGENCE) {
+                    QodexIntelligenceChatScreen(
+                        state = intelligenceState,
+                        appLanguage = settings.appLanguage,
+                        onBack = { navController.popBackStack() },
+                        onSelectModel = viewModel::selectIntelligenceModel,
+                        onDraftChange = viewModel::updateIntelligenceDraft,
+                        onSendMessage = viewModel::sendIntelligenceMessage,
+                        onTriggerPlannedAction = viewModel::triggerIntelligenceAction,
+                        onOpenProUpgrade = {
+                            navController.navigate(QodexRoutes.premiumRoute(requiredPlanId = "pro"))
+                        }
+                    )
+                }
+
                 composable(QodexRoutes.ROUTE_IMPORT_EXPORT) {
                     ImportExportScreen(
                         activeProject = uiState.activeProject,
                         activeTab = uiState.activeTab,
-                        onBack = {
-                            navController.popBackStack()
-                            if (activity != null) viewModel.maybeShowInterstitial(activity)
-                        },
+                        isPremium = uiState.isPremium,
+                        canRequestAds = adsState.canRequestAds,
+                        onBack = { navController.popBackStack() },
                         onExportZip = viewModel::exportProjectZip,
                         onExportSingleFile = viewModel::exportActiveFile,
                         onImportZip = viewModel::importZipProject
@@ -437,10 +458,7 @@ fun QodexApp(
                     consoleLogs = uiState.webConsoleLogs,
                     onConsoleLog = viewModel::appendWebConsoleLog,
                     onRefresh = { viewModel.openWebPreview() },
-                    onDismiss = {
-                        viewModel.closeWebPreview()
-                        if (activity != null) viewModel.maybeShowInterstitial(activity)
-                    }
+                    onDismiss = { viewModel.closeWebPreview() }
                 )
             }
 

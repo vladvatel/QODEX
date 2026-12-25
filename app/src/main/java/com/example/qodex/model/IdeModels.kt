@@ -72,9 +72,15 @@ data class DiagnosticIssue(
     val severity: IssueSeverity,
     val fileName: String,
     val relativePath: String,
-    val line: Int,
+    val line: Int?,
     val messageRo: String,
-    val messageEn: String
+    val messageEn: String,
+    val column: Int? = null,
+    val offset: Int? = null,
+    val ruleId: String? = null,
+    val originalMessage: String? = null,
+    val explanationRo: String? = null,
+    val explanationEn: String? = null
 )
 
 enum class TerminalEntryType { COMMAND, OUTPUT, ERROR, INFO, EXIT_CODE }
@@ -225,38 +231,174 @@ data class DebuggerState(
 
 data class PremiumPlanSpec(
     val id: String,
+    val tierId: String,
+    val cycleId: String,
     val priceDisplay: String,
     val billingCycleRo: String,
     val billingCycleEn: String,
+    val discountLabel: String? = null,
     val isHighlighted: Boolean = false
 )
 
-object PremiumPricingCatalog {
-    const val MONTHLY_PRICE = "15,99 RON"
-    const val ANNUAL_PRICE = "124,99 RON"
-    const val LIFETIME_PRICE = "649,99 RON"
+data class QodexTierCatalogSpec(
+    val tierId: String,
+    val name: String,
+    val taglineRo: String,
+    val taglineEn: String,
+    val monthlyPrice: String,
+    val annualPrice: String,
+    val annualDiscountLabel: String,
+    val lifetimePrice: String,
+    val subscriptionProductId: String,
+    val lifetimeProductId: String,
+    val isRecommended: Boolean = false,
+    val unlocksProIntelligence: Boolean = false,
+    val benefitsRo: List<String>,
+    val benefitsEn: List<String>
+)
 
-    val plans = listOf(
-        PremiumPlanSpec(
-            id = "monthly",
-            priceDisplay = MONTHLY_PRICE,
-            billingCycleRo = "/lună",
-            billingCycleEn = "/month",
-            isHighlighted = true
+object PremiumPricingCatalog {
+    const val DEFAULT_DISPLAY_TIER_ID = "plus"
+
+    val tiers: List<QodexTierCatalogSpec> = listOf(
+        QodexTierCatalogSpec(
+            tierId = "start",
+            name = "Start",
+            taglineRo = "Experiență fără reclame și editor complet",
+            taglineEn = "Ad-free coding with full editor comfort",
+            monthlyPrice = "15,99 RON",
+            annualPrice = "164,99 RON",
+            annualDiscountLabel = "−15%",
+            lifetimePrice = "924,99 RON",
+            subscriptionProductId = "qodex_start_sub",
+            lifetimeProductId = "qodex_start_lifetime",
+            benefitsRo = listOf(
+                "Fără reclame Native Advanced",
+                "Organizare locală completă a proiectelor și fișierelor",
+                "Import și export ZIP offline",
+                "Bibliotecă offline cu 1.074 de diagnostice și ghid fix"
+            ),
+            benefitsEn = listOf(
+                "Removes all Native Advanced ads",
+                "Full local project and file organization",
+                "Offline ZIP import and export",
+                "Offline library with 1,074 diagnostics and fixed guide"
+            )
         ),
-        PremiumPlanSpec(
-            id = "annual",
-            priceDisplay = ANNUAL_PRICE,
-            billingCycleRo = "/an",
-            billingCycleEn = "/year",
-            isHighlighted = false
+        QodexTierCatalogSpec(
+            tierId = "go",
+            name = "Go",
+            taglineRo = "Personalizare vizuală extinsă și teme Premium",
+            taglineEn = "Extended visual customization and Premium themes",
+            monthlyPrice = "25,99 RON",
+            annualPrice = "249,99 RON",
+            annualDiscountLabel = "−20%",
+            lifetimePrice = "1.399,99 RON",
+            subscriptionProductId = "qodex_go_sub",
+            lifetimeProductId = "qodex_go_lifetime",
+            benefitsRo = listOf(
+                "Tot ce include planul Start",
+                "Toate temele Premium: Blue, Red, Yellow și Neon",
+                "Studio de culori pentru 26 de elemente ale editorului",
+                "Personalizare extinsă pentru bară de acțiuni și terminal"
+            ),
+            benefitsEn = listOf(
+                "Everything in Start",
+                "All Premium themes: Blue, Red, Yellow, and Neon",
+                "Color Studio for 26 editor color targets",
+                "Extended toolbar and terminal customization"
+            )
         ),
-        PremiumPlanSpec(
-            id = "lifetime",
-            priceDisplay = LIFETIME_PRICE,
-            billingCycleRo = "",
-            billingCycleEn = "",
-            isHighlighted = false
+        QodexTierCatalogSpec(
+            tierId = "plus",
+            name = "Plus",
+            taglineRo = "Echilibrul ideal pentru lucru zilnic offline",
+            taglineEn = "Best balance for everyday offline coding",
+            monthlyPrice = "39,99 RON",
+            annualPrice = "384,99 RON",
+            annualDiscountLabel = "−20%",
+            lifetimePrice = "2.154,99 RON",
+            subscriptionProductId = "qodex_plus_sub",
+            lifetimeProductId = "qodex_plus_lifetime",
+            isRecommended = true,
+            benefitsRo = listOf(
+                "Tot ce include planul Go",
+                "Analiză statică asincronă pe întregul proiect",
+                "Previzualizare Web izolată (HTML/CSS/JS) și execuție JS locală",
+                "Arhivare locală și gestionare sigură a proiectelor",
+                "Prioritate la funcțiile noi offline pentru editor"
+            ),
+            benefitsEn = listOf(
+                "Everything in Go",
+                "Async full-project static code analysis",
+                "Isolated Web preview (HTML/CSS/JS) and local JS execution",
+                "Local project archiving and safe path management",
+                "Priority access to upcoming offline editor tools"
+            )
+        ),
+        QodexTierCatalogSpec(
+            tierId = "pro",
+            name = "Pro",
+            taglineRo = "Tot ecosistemul QODEX + acces QODEX Intelligence",
+            taglineEn = "Full QODEX suite + QODEX Intelligence access",
+            monthlyPrice = "69,99 RON",
+            annualPrice = "629,99 RON",
+            annualDiscountLabel = "−25%",
+            lifetimePrice = "3.524,99 RON",
+            subscriptionProductId = "qodex_pro_sub",
+            lifetimeProductId = "qodex_pro_lifetime",
+            unlocksProIntelligence = true,
+            benefitsRo = listOf(
+                "Tot ce include planul Plus",
+                "Acces la ecranul conversațional QODEX Intelligence Pro",
+                "Modele planificate: QODEX Intelligence 1.1 Coder Pro (Claude Haiku 5.5) și 1.3 Coder Flash (GPT-6 Luna)",
+                "Activarea răspunsurilor remote depinde de configurarea serverelor API"
+            ),
+            benefitsEn = listOf(
+                "Everything in Plus",
+                "Access to the QODEX Intelligence Pro conversational screen",
+                "Planned models: QODEX Intelligence 1.1 Coder Pro (Claude Haiku 5.5) and 1.3 Coder Flash (GPT-6 Luna)",
+                "Remote responses require configured API endpoints"
+            )
         )
     )
+
+    val plans: List<PremiumPlanSpec> = tiers.flatMap { tier ->
+        listOf(
+            PremiumPlanSpec(
+                id = "${tier.tierId}_monthly",
+                tierId = tier.tierId,
+                cycleId = "monthly",
+                priceDisplay = tier.monthlyPrice,
+                billingCycleRo = "/lună",
+                billingCycleEn = "/month",
+                isHighlighted = tier.isRecommended
+            ),
+            PremiumPlanSpec(
+                id = "${tier.tierId}_annual",
+                tierId = tier.tierId,
+                cycleId = "annual",
+                priceDisplay = tier.annualPrice,
+                billingCycleRo = "/an",
+                billingCycleEn = "/year",
+                discountLabel = tier.annualDiscountLabel,
+                isHighlighted = false
+            ),
+            PremiumPlanSpec(
+                id = "${tier.tierId}_lifetime",
+                tierId = tier.tierId,
+                cycleId = "lifetime",
+                priceDisplay = tier.lifetimePrice,
+                billingCycleRo = "",
+                billingCycleEn = "",
+                isHighlighted = false
+            )
+        )
+    }
+
+    fun tierById(tierId: String?): QodexTierCatalogSpec? =
+        tiers.firstOrNull { it.tierId.equals(tierId, ignoreCase = true) }
+
+    fun defaultTier(): QodexTierCatalogSpec =
+        tierById(DEFAULT_DISPLAY_TIER_ID) ?: tiers.first()
 }
