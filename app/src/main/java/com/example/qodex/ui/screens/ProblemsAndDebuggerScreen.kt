@@ -94,6 +94,7 @@ fun ProblemsAndDebuggerScreen(
     canRequestAds: Boolean = false,
     onBack: () -> Unit,
     onJumpToIssue: (relativePath: String, line: Int) -> Unit,
+    onApplyQuickFix: (DiagnosticIssue) -> Unit = {},
     onPrepareDebug: () -> Unit,
     onDebugAction: (String) -> Unit,
     onContinueDebug: () -> Unit = { onDebugAction("Continue") }
@@ -148,7 +149,8 @@ fun ProblemsAndDebuggerScreen(
                     scanProgressTotal = scanProgressTotal,
                     isPremium = isPremium,
                     canRequestAds = canRequestAds,
-                    onJumpToIssue = onJumpToIssue
+                    onJumpToIssue = onJumpToIssue,
+                    onApplyQuickFix = onApplyQuickFix
                 )
             } else {
                 DebuggerSection(
@@ -174,13 +176,15 @@ private fun ProblemsSection(
     scanProgressTotal: Int,
     isPremium: Boolean,
     canRequestAds: Boolean,
-    onJumpToIssue: (relativePath: String, line: Int) -> Unit
+    onJumpToIssue: (relativePath: String, line: Int) -> Unit,
+    onApplyQuickFix: (DiagnosticIssue) -> Unit
 ) {
     val palette = LocalEditorPalette.current
     val strings = LocalQodexStrings.current
     val isRo = appLanguage == AppLanguage.RO
     var filter by remember { mutableStateOf<IssueSeverity?>(null) }
     var explainedIssue by remember { mutableStateOf<DiagnosticIssue?>(null) }
+    var quickFixIssue by remember { mutableStateOf<DiagnosticIssue?>(null) }
 
     val filtered = remember(diagnostics, filter) {
         if (filter == null) diagnostics else diagnostics.filter { it.severity == filter }
@@ -243,9 +247,9 @@ private fun ProblemsSection(
                     if (catalogCount > 0) {
                         Text(
                             text = if (isRo)
-                                "Bibliotecă offline încărcată: $catalogCount diagnostice de referință."
+                                "Bibliotecă offline încărcată: $catalogCount diagnostice de referință (${DiagnosticLibrary.activeCatalogCount()} cu detector/parser/runtime activ)."
                             else
-                                "Offline library loaded: $catalogCount reference diagnostics.",
+                                "Offline library loaded: $catalogCount reference diagnostics (${DiagnosticLibrary.activeCatalogCount()} with active detector/parser/runtime).",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.lineNumberText
                         )
@@ -275,6 +279,8 @@ private fun ProblemsSection(
                         IssueSeverity.INFORMATION -> palette.accent
                     }
                     val msg = if (isRo) issue.messageRo else issue.messageEn
+                    val title = if (isRo) issue.titleRo else issue.titleEn
+                    val stageLabel = if (isRo) issue.stage.labelRo else issue.stage.labelEn
                     val locationLabel = when {
                         issue.line != null && issue.column != null -> "${issue.relativePath}:${issue.line}:${issue.column}"
                         issue.line != null -> "${issue.relativePath}:${issue.line}"
@@ -295,20 +301,40 @@ private fun ProblemsSection(
                         Row(verticalAlignment = Alignment.Top) {
                             Icon(icon, contentDescription = issue.severity.name, tint = iconTint, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    issue.language?.let { lang ->
+                                        DiagnosticBadge(
+                                            text = lang.displayName,
+                                            accent = false
+                                        )
+                                    }
+                                    DiagnosticBadge(
+                                        text = stageLabel,
+                                        accent = true
+                                    )
+                                }
                                 Text(
                                     text = locationLabel,
                                     style = MaterialTheme.typography.labelLarge,
                                     color = palette.accent
                                 )
-                                Spacer(modifier = Modifier.height(2.dp))
+                                if (!title.isNullOrBlank() && title != msg) {
+                                    Text(
+                                        text = title,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = palette.editorText
+                                    )
+                                }
                                 Text(
                                     text = msg,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = palette.editorText
                                 )
                                 issue.originalMessage?.takeIf { it.isNotBlank() }?.let { raw ->
-                                    Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = raw,
                                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
@@ -320,8 +346,17 @@ private fun ProblemsSection(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (issue.quickFix != null) {
+                                OutlinedButton(
+                                    onClick = { quickFixIssue = issue },
+                                    modifier = Modifier.testTag("quick_fix_button_${issue.ruleId ?: "generic"}")
+                                ) {
+                                    Text(if (isRo) "Aplică repararea" else "Apply fix")
+                                }
+                            }
                             TextButton(
                                 onClick = { explainedIssue = issue },
                                 modifier = Modifier.testTag("explain_issue_button_${issue.ruleId ?: "generic"}")
@@ -348,30 +383,142 @@ private fun ProblemsSection(
     }
 
     explainedIssue?.let { issue ->
-        val guide = DiagnosticLibrary.findByRuleId(issue.ruleId)
+        val guide = DiagnosticLibrary.findByRuleId(issue.guideId ?: issue.ruleId)
             ?: issue.originalMessage?.let { DiagnosticLibrary.findByOriginalIdentifier(it) }
         OfflineDiagnosticGuideDialog(
             issue = issue,
             guide = guide,
             appLanguage = appLanguage,
+            onOpenQuickFix = issue.quickFix?.let {
+                {
+                    explainedIssue = null
+                    quickFixIssue = issue
+                }
+            },
             onDismiss = { explainedIssue = null }
+        )
+    }
+
+    quickFixIssue?.let { issue ->
+        val fix = issue.quickFix
+        if (fix != null) {
+            QuickFixPreviewDialog(
+                issue = issue,
+                appLanguage = appLanguage,
+                onConfirmApply = {
+                    quickFixIssue = null
+                    onApplyQuickFix(issue)
+                },
+                onDismiss = { quickFixIssue = null }
+            )
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticBadge(text: String, accent: Boolean) {
+    val palette = LocalEditorPalette.current
+    Surface(
+        color = if (accent) palette.accent.copy(alpha = 0.14f) else palette.panelSurface,
+        shape = RoundedCornerShape(6.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = if (accent) palette.accent.copy(alpha = 0.45f) else palette.panelBorder
+        )
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (accent) palette.accent else palette.lineNumberText
         )
     }
 }
 
+@Composable
+private fun QuickFixPreviewDialog(
+    issue: DiagnosticIssue,
+    appLanguage: AppLanguage,
+    onConfirmApply: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val palette = LocalEditorPalette.current
+    val isRo = appLanguage == AppLanguage.RO
+    val fix = issue.quickFix ?: return
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.panelBackground,
+        title = {
+            Text(
+                text = if (isRo) fix.labelRo else fix.labelEn,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = palette.editorText
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = if (isRo) fix.descriptionRo else fix.descriptionEn,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.editorText
+                )
+                GuideBubble(
+                    label = if (isRo) "Înainte" else "Before",
+                    text = fix.originalSnippet,
+                    monospace = true
+                )
+                GuideBubble(
+                    label = if (isRo) "După reparare" else "After fix",
+                    text = fix.fixedSnippet,
+                    monospace = true
+                )
+                Text(
+                    text = if (isRo)
+                        "Siguranță: fișierul este verificat prin hash înainte de modificare, modificarea poate fi anulată imediat cu Undo, iar codul nu este rulat automat."
+                    else
+                        "Safety: file hash is verified before editing, the change is immediately undoable, and code is never auto-executed.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.lineNumberText
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirmApply,
+                modifier = Modifier.testTag("quick_fix_confirm_button")
+            ) {
+                Text(if (isRo) "Aplică repararea" else "Apply fix")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag("quick_fix_cancel_button")) {
+                Text(if (isRo) "Anulează" else "Cancel")
+            }
+        }
+    )
+}
+
 /**
- * Fixed editorial bubble-style offline guide (NO free-text input, NO AI claims, NO network).
+ * Fixed 6-part editorial bubble-style offline guide (NO free-text input, NO AI claims, NO network).
  */
 @Composable
 private fun OfflineDiagnosticGuideDialog(
     issue: DiagnosticIssue,
     guide: DiagnosticGuideEntry?,
     appLanguage: AppLanguage,
+    onOpenQuickFix: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val palette = LocalEditorPalette.current
     val strings = LocalQodexStrings.current
     val isRo = appLanguage == AppLanguage.RO
+    val coverage = guide?.coverage ?: DiagnosticCoverage.fromRaw(issue.coverageTag)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -384,15 +531,15 @@ private fun OfflineDiagnosticGuideDialog(
                 Icon(Icons.Default.MenuBook, contentDescription = null, tint = palette.accent)
                 Column {
                     Text(
-                        text = if (isRo) "Ghid offline QODEX" else "QODEX Offline Guide",
+                        text = if (isRo) "QODEX Guide (Offline)" else "QODEX Guide (Offline)",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = palette.editorText
                     )
                     Text(
                         text = if (isRo)
-                            "Bibliotecă locală fixă (${DiagnosticLibrary.totalLoadedCount()} intrări) — nu este AI generativ"
+                            "Bibliotecă locală fixă (${DiagnosticLibrary.totalLoadedCount()} intrări) — zero rețea, nu este AI generativ"
                         else
-                            "Fixed local library (${DiagnosticLibrary.totalLoadedCount()} entries) — not generative AI",
+                            "Fixed local library (${DiagnosticLibrary.totalLoadedCount()} entries) — zero network, not generative AI",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.lineNumberText
                     )
@@ -407,12 +554,12 @@ private fun OfflineDiagnosticGuideDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 GuideBubble(
-                    label = if (isRo) "Identificator" else "Identifier",
+                    label = if (isRo) "Identificator original" else "Original identifier",
                     text = guide?.originalIdentifier ?: issue.originalMessage ?: issue.ruleId ?: "—",
                     monospace = true
                 )
                 GuideBubble(
-                    label = if (isRo) "Explicație" else "Explanation",
+                    label = if (isRo) "Ce înseamnă problema?" else "What does this mean?",
                     text = when {
                         guide != null -> if (isRo) guide.explanationRo else guide.explanationEn
                         else -> if (isRo) issue.messageRo else issue.messageEn
@@ -421,11 +568,14 @@ private fun OfflineDiagnosticGuideDialog(
                 if (guide != null) {
                     val cause = if (isRo) guide.causeRo else guide.causeEn
                     if (cause.isNotBlank()) {
-                        GuideBubble(label = if (isRo) "Cauză probabilă" else "Probable cause", text = cause)
+                        GuideBubble(
+                            label = if (isRo) "De ce apare?" else "Why does it happen?",
+                            text = cause
+                        )
                     }
                     if (guide.badExample.isNotBlank()) {
                         GuideBubble(
-                            label = if (isRo) "Exemplu greșit" else "Wrong example",
+                            label = if (isRo) "Exemplu incorect" else "Incorrect example",
                             text = guide.badExample,
                             monospace = true
                         )
@@ -439,18 +589,36 @@ private fun OfflineDiagnosticGuideDialog(
                     }
                     val guidance = if (isRo) guide.guidanceRo else guide.guidanceEn
                     if (guidance.isNotBlank()) {
-                        GuideBubble(label = if (isRo) "Îndrumare" else "Guidance", text = guidance)
+                        GuideBubble(
+                            label = if (isRo) "Cum o rezolvi?" else "How to fix it?",
+                            text = guidance
+                        )
                     }
-                    val statusText = if (guide.coverage == DiagnosticCoverage.ACTIVE_DETECTOR) {
-                        if (isRo) "Statut: Detector activ offline" else "Status: Active offline detector"
-                    } else {
-                        if (isRo) "Statut: Intrare de catalog (necesită compilator/runtime extern)"
-                        else "Status: Catalog entry (requires external compiler/runtime)"
+                    val verification = if (isRo) guide.verificationRo else guide.verificationEn
+                    if (verification.isNotBlank()) {
+                        GuideBubble(
+                            label = if (isRo) "Verificare" else "Verification",
+                            text = verification
+                        )
                     }
-                    Text(statusText, style = MaterialTheme.typography.labelSmall, color = palette.accent)
                 }
+                Text(
+                    text = if (isRo) "Statut: ${coverage.labelRo}" else "Status: ${coverage.labelEn}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.accent
+                )
             }
         },
+        dismissButton = if (onOpenQuickFix != null) {
+            {
+                OutlinedButton(
+                    onClick = onOpenQuickFix,
+                    modifier = Modifier.testTag("offline_guide_quick_fix_button")
+                ) {
+                    Text(if (isRo) "Previzualizează repararea" else "Preview fix")
+                }
+            }
+        } else null,
         confirmButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.testTag("offline_guide_close_button")) {
                 Text(strings.close)

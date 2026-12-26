@@ -336,6 +336,7 @@ fun QodexApp(
                             }
                             navController.popBackStack()
                         },
+                        onApplyQuickFix = { issue -> viewModel.applyQuickFix(issue) },
                         onPrepareDebug = viewModel::prepareDebugSession,
                         onDebugAction = viewModel::triggerDebuggerStep,
                         onContinueDebug = { viewModel.triggerDebuggerStep("Continue") }

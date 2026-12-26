@@ -67,6 +67,30 @@ data class EditorTab(
 
 enum class IssueSeverity { ERROR, WARNING, INFORMATION }
 
+enum class DiagnosticStage(val labelRo: String, val labelEn: String) {
+    PARSE_ERROR("Eroare de parsare", "Parse error"),
+    SYNTAX_ERROR("Eroare de sintaxă", "Syntax error"),
+    COMPILE_ERROR("Eroare de compilare", "Compile error"),
+    TYPE_ERROR("Eroare de tip", "Type error"),
+    RUNTIME_ERROR("Eroare la rulare", "Runtime error"),
+    STATIC_WARNING("Avertisment static", "Static warning"),
+    INFORMATIONAL("Informativ", "Informational")
+}
+
+data class DiagnosticQuickFix(
+    val id: String,
+    val labelRo: String,
+    val labelEn: String,
+    val descriptionRo: String,
+    val descriptionEn: String,
+    val startOffset: Int,
+    val endOffset: Int,
+    val replacement: String,
+    val originalSnippet: String,
+    val fixedSnippet: String,
+    val expectedContentHash: String
+)
+
 data class DiagnosticIssue(
     val id: String = UUID.randomUUID().toString(),
     val severity: IssueSeverity,
@@ -77,10 +101,20 @@ data class DiagnosticIssue(
     val messageEn: String,
     val column: Int? = null,
     val offset: Int? = null,
+    val endLine: Int? = null,
+    val endColumn: Int? = null,
+    val endOffset: Int? = null,
+    val language: CodeLanguage? = null,
+    val stage: DiagnosticStage = DiagnosticStage.SYNTAX_ERROR,
     val ruleId: String? = null,
+    val guideId: String? = null,
+    val coverageTag: String = "active_detector",
+    val titleRo: String? = null,
+    val titleEn: String? = null,
     val originalMessage: String? = null,
     val explanationRo: String? = null,
-    val explanationEn: String? = null
+    val explanationEn: String? = null,
+    val quickFix: DiagnosticQuickFix? = null
 )
 
 enum class TerminalEntryType { COMMAND, OUTPUT, ERROR, INFO, EXIT_CODE }

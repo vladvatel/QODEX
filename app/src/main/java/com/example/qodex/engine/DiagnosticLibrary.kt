@@ -4,13 +4,39 @@ import android.content.Context
 import org.json.JSONObject
 import java.io.InputStream
 
-enum class DiagnosticCoverage(val raw: String) {
-    ACTIVE_DETECTOR("active_detector"),
-    CATALOG_ONLY("catalog_only");
+enum class DiagnosticCoverage(val raw: String, val labelRo: String, val labelEn: String) {
+    ACTIVE_DETECTOR(
+        raw = "active_detector",
+        labelRo = "Detector activ offline",
+        labelEn = "Active offline detector"
+    ),
+    PARSER_DIAGNOSTIC(
+        raw = "parser_diagnostic",
+        labelRo = "Diagnostic din parser real offline",
+        labelEn = "Real offline parser diagnostic"
+    ),
+    RUNTIME_DIAGNOSTIC(
+        raw = "runtime_diagnostic",
+        labelRo = "Diagnostic capturat din runtime",
+        labelEn = "Captured runtime diagnostic"
+    ),
+    COMPILER_DIAGNOSTIC(
+        raw = "compiler_diagnostic",
+        labelRo = "Diagnostic din compilator",
+        labelEn = "Compiler diagnostic"
+    ),
+    CATALOG_ONLY(
+        raw = "catalog_only",
+        labelRo = "Numai catalog (necesită compilator/runtime extern)",
+        labelEn = "Catalog only (requires external compiler/runtime)"
+    );
+
+    val isImplemented: Boolean
+        get() = this != CATALOG_ONLY
 
     companion object {
         fun fromRaw(raw: String?): DiagnosticCoverage =
-            if (raw == ACTIVE_DETECTOR.raw) ACTIVE_DETECTOR else CATALOG_ONLY
+            entries.firstOrNull { it.raw == raw } ?: CATALOG_ONLY
     }
 }
 
@@ -19,6 +45,8 @@ data class DiagnosticGuideEntry(
     val language: String,
     val originalIdentifier: String,
     val category: String,
+    val stage: String,
+    val severity: String,
     val coverage: DiagnosticCoverage,
     val titleRo: String,
     val titleEn: String,
@@ -29,15 +57,18 @@ data class DiagnosticGuideEntry(
     val badExample: String,
     val goodExample: String,
     val guidanceRo: String,
-    val guidanceEn: String
+    val guidanceEn: String,
+    val verificationRo: String = "",
+    val verificationEn: String = "",
+    val supportsQuickFix: Boolean = false
 )
 
 /**
- * Offline fixed reference library holding all 1,074 diagnostic entries from
+ * Offline fixed reference library holding all audited diagnostic entries from
  * `assets/diagnostics/qodex_diagnostics.json`, plus built-in editorial entries
- * for generic syntax checks emitted by StaticCodeAnalyzer.
+ * for structural checks emitted by the offline QODEX analyzer.
  *
- * This is a deterministic local catalog — never generative AI.
+ * This is a deterministic local catalog — zero network requests, never generative AI.
  */
 object DiagnosticLibrary {
     private const val ASSET_PATH = "diagnostics/qodex_diagnostics.json"
@@ -57,40 +88,113 @@ object DiagnosticLibrary {
             language = "GENERAL",
             originalIdentifier = "QODEX.syntax.unmatched-closing-bracket",
             category = "syntax",
+            stage = "SYNTAX_ERROR",
+            severity = "ERROR",
             coverage = DiagnosticCoverage.ACTIVE_DETECTOR,
             titleRo = "Paranteză de închidere fără pereche",
             titleEn = "Unmatched closing bracket",
-            explanationRo = "Analizorul lexical a întâlnit ')', ']' sau '}' în afara șirurilor și comentariilor fără o paranteză de deschidere corespunzătoare.",
-            explanationEn = "The lexer encountered ')', ']', or '}' outside strings and comments without a matching opening delimiter.",
+            explanationRo = "Analizorul lexical a întâlnit ')', ']' sau '}' în afara șirurilor, regexurilor și comentariilor fără o paranteză de deschidere corespunzătoare.",
+            explanationEn = "The lexer encountered ')', ']', or '}' outside strings, regexes, and comments without a matching opening delimiter.",
             causeRo = "Paranteză de închidere în plus sau tip diferit față de cea deschisă (ex: '{' închis cu ')').",
             causeEn = "Extra closing delimiter or mismatched pair (e.g., '{' closed by ')').",
             badExample = "function test() {\n  return (1 + 2;\n}",
             goodExample = "function test() {\n  return (1 + 2);\n}",
-            guidanceRo = "Verifică perechea indicată în mesaj și asigură-te că ordinea de închidere este inversă față de deschidere.",
-            guidanceEn = "Check the bracket highlighted on the reported line and close delimiters in reverse opening order."
+            guidanceRo = "Verifică perechea indicată la linia și coloana raportată și închide delimitatorii în ordine inversă deschiderii.",
+            guidanceEn = "Check the bracket at the reported line and column and close delimiters in reverse opening order.",
+            verificationRo = "Reanalizează fișierul în QODEX: eroarea dispare când fiecare '(', '[', '{' are perechea potrivită.",
+            verificationEn = "Re-check the file in QODEX: the error clears once every '(', '[', '{' matches its closing pair."
         ),
         DiagnosticGuideEntry(
             ruleId = "syntax_unclosed_bracket",
             language = "GENERAL",
             originalIdentifier = "QODEX.syntax.unclosed-opening-bracket",
             category = "syntax",
+            stage = "SYNTAX_ERROR",
+            severity = "ERROR",
             coverage = DiagnosticCoverage.ACTIVE_DETECTOR,
             titleRo = "Paranteză deschisă rămasă neînchisă",
             titleEn = "Unclosed opening bracket",
             explanationRo = "O paranteză '(', '[' sau '{' deschisă în cod (în afara șirurilor și comentariilor) nu are perechea de închidere până la finalul fișierului.",
             explanationEn = "An opening '(', '[', or '{' outside strings and comments is never closed before the end of the file.",
-            causeRo = "Ștergerea accidentală a caracterului ')', ']' sau '}' la finalul unui bloc sau apel.",
-            causeEn = "Accidentally deleting ')', ']', or '}' at the end of a block or call.",
+            causeRo = "Ștergerea accidentală a caracterului ')', ']' sau '}' la finalul unui bloc, obiect sau apel.",
+            causeEn = "Accidentally deleting ')', ']', or '}' at the end of a block, object, or call.",
             badExample = "const items = [1, 2, 3;",
             goodExample = "const items = [1, 2, 3];",
-            guidanceRo = "Mergi la linia raportată și adaugă delimitatorul corespunzător de închidere.",
-            guidanceEn = "Jump to the reported line and insert the matching closing delimiter."
+            guidanceRo = "Mergi la linia raportată și adaugă delimitatorul corespunzător de închidere la finalul blocului.",
+            guidanceEn = "Jump to the reported line and insert the matching closing delimiter at the end of the block.",
+            verificationRo = "După adăugarea parantezei lipsă, verifică dacă lista de Probleme nu mai raportează paranteze neînchise.",
+            verificationEn = "After adding the missing delimiter, confirm Problems no longer reports unclosed brackets."
+        ),
+        DiagnosticGuideEntry(
+            ruleId = "syntax_unterminated_string",
+            language = "GENERAL",
+            originalIdentifier = "QODEX.syntax.unterminated-string",
+            category = "syntax",
+            stage = "SYNTAX_ERROR",
+            severity = "ERROR",
+            coverage = DiagnosticCoverage.ACTIVE_DETECTOR,
+            titleRo = "Șir de caractere sau template neînchis",
+            titleEn = "Unterminated string or template literal",
+            explanationRo = "Un literal delimitat prin ghilimele simple, duble, triple (Python) sau backtick (JS/TS) nu are delimitatorul de închidere corespunzător.",
+            explanationEn = "A literal delimited by single, double, triple (Python), or backtick (JS/TS) quotes lacks its closing delimiter.",
+            causeRo = "Ghilimea omisă la finalul liniei, backslash '\\' care escapează ghilimeaua finală sau docstring Python neînchis.",
+            causeEn = "Missing closing quote, trailing backslash escaping the closing quote, or unclosed Python docstring.",
+            badExample = "const title = \"QODEX;",
+            goodExample = "const title = \"QODEX\";",
+            guidanceRo = "Închide șirul cu același delimitator cu care a fost deschis și escapează ghilimelele interioare cu '\\'.",
+            guidanceEn = "Close the string with the same quote that opened it and escape inner quotes with '\\'.",
+            verificationRo = "Colorarea sintactică a liniilor următoare trebuie să revină la normal și eroarea să dispară.",
+            verificationEn = "Syntax highlighting on subsequent lines should return to normal and the diagnostic should clear."
+        ),
+        DiagnosticGuideEntry(
+            ruleId = "syntax_unterminated_comment",
+            language = "GENERAL",
+            originalIdentifier = "QODEX.syntax.unterminated-comment",
+            category = "syntax",
+            stage = "SYNTAX_ERROR",
+            severity = "ERROR",
+            coverage = DiagnosticCoverage.ACTIVE_DETECTOR,
+            titleRo = "Comentariu bloc neînchis",
+            titleEn = "Unterminated block comment",
+            explanationRo = "Un comentariu deschis cu '/*' nu are secvența de închidere '*/' până la sfârșitul fișierului.",
+            explanationEn = "A block comment opened with '/*' has no closing '*/' before end of file.",
+            causeRo = "Omiterea '*/' după comentarea unei secțiuni de cod.",
+            causeEn = "Forgetting '*/' after commenting out a block of code.",
+            badExample = "/* nota temporara\nconst x = 1;",
+            goodExample = "/* nota temporara */\nconst x = 1;",
+            guidanceRo = "Adaugă '*/' exact unde dorești să se încheie comentariul.",
+            guidanceEn = "Insert '*/' where the comment is intended to end.",
+            verificationRo = "Verifică în editor că liniile de după comentariu nu mai sunt colorate ca text comentat.",
+            verificationEn = "Verify in the editor that subsequent lines are no longer highlighted as a comment."
+        ),
+        DiagnosticGuideEntry(
+            ruleId = "js_duplicate_block_declaration",
+            language = "JAVASCRIPT",
+            originalIdentifier = "QODEX.js.duplicate-block-declaration",
+            category = "syntax",
+            stage = "SYNTAX_ERROR",
+            severity = "ERROR",
+            coverage = DiagnosticCoverage.ACTIVE_DETECTOR,
+            titleRo = "Declarare duplicată let/const în același bloc",
+            titleEn = "Duplicate let/const declaration in same block",
+            explanationRo = "Același identificator este declarat de mai multe ori cu 'let' sau 'const' în același domeniu de bloc (scope).",
+            explanationEn = "The same identifier is declared multiple times with 'let' or 'const' in the same block scope.",
+            causeRo = "Copierea accidentală a unei linii de declarare sau refolosirea aceluiași nume în aceeași funcție/bloc.",
+            causeEn = "Copy-pasting a declaration or reusing the same variable name in the same function/block.",
+            badExample = "const total = 10;\nconst total = 20;",
+            goodExample = "let total = 10;\ntotal = 20;",
+            guidanceRo = "Redenumește una dintre variabile sau declar-o cu 'let' o singură dată și reatribuie valoarea ulterior.",
+            guidanceEn = "Rename one variable or declare it once with 'let' and reassign it later.",
+            verificationRo = "Reanalizează și rulează scriptul în JavaScriptSandbox pentru a confirma absența erorii SyntaxError.",
+            verificationEn = "Re-check and run the script in JavaScriptSandbox to confirm no SyntaxError occurs."
         ),
         DiagnosticGuideEntry(
             ruleId = "info_task_marker",
             language = "GENERAL",
             originalIdentifier = "QODEX.info.task-marker",
             category = "info",
+            stage = "INFORMATIONAL",
+            severity = "INFORMATION",
             coverage = DiagnosticCoverage.ACTIVE_DETECTOR,
             titleRo = "Marcaj TODO / FIXME în cod",
             titleEn = "TODO / FIXME task marker",
@@ -101,13 +205,17 @@ object DiagnosticLibrary {
             badExample = "",
             goodExample = "",
             guidanceRo = "Rezolvă nota atunci când este momentul sau elimin-o după finalizare.",
-            guidanceEn = "Address the reminder when ready or remove it once resolved."
+            guidanceEn = "Address the reminder when ready or remove it once resolved.",
+            verificationRo = "Marcajul dispare automat când textul TODO/FIXME este eliminat din linie.",
+            verificationEn = "The marker clears automatically once TODO/FIXME is removed from the line."
         ),
         DiagnosticGuideEntry(
             ruleId = "info_empty_file",
             language = "GENERAL",
             originalIdentifier = "QODEX.info.empty-file",
             category = "info",
+            stage = "INFORMATIONAL",
+            severity = "INFORMATION",
             coverage = DiagnosticCoverage.ACTIVE_DETECTOR,
             titleRo = "Fișier gol",
             titleEn = "Empty file",
@@ -118,13 +226,17 @@ object DiagnosticLibrary {
             badExample = "",
             goodExample = "",
             guidanceRo = "Adaugă cod în fișier sau șterge-l dacă nu mai este necesar.",
-            guidanceEn = "Add content to the file or delete it if unused."
+            guidanceEn = "Add content to the file or delete it if unused.",
+            verificationRo = "Adaugă cel puțin o linie de conținut pentru a elimina notificarea informativă.",
+            verificationEn = "Add at least one line of content to clear this informational notice."
         ),
         DiagnosticGuideEntry(
             ruleId = "file_too_large_for_scan",
             language = "GENERAL",
             originalIdentifier = "QODEX.info.file-too-large",
             category = "info",
+            stage = "INFORMATIONAL",
+            severity = "INFORMATION",
             coverage = DiagnosticCoverage.ACTIVE_DETECTOR,
             titleRo = "Fișier exclus din scanarea rapidă (dimensiune mare)",
             titleEn = "File skipped due to safe size cap",
@@ -135,7 +247,9 @@ object DiagnosticLibrary {
             badExample = "",
             goodExample = "",
             guidanceRo = "Împarte fișierul în module mai mici dacă dorești analiză statică completă.",
-            guidanceEn = "Split large source files into smaller modules for automatic scanning."
+            guidanceEn = "Split large source files into smaller modules for automatic scanning.",
+            verificationRo = "Fișierele sub 512 KB sunt scanate automat și intră în cache-ul bazat pe hash.",
+            verificationEn = "Files under 512 KB are scanned automatically and cached by content hash."
         )
     ).associateBy { it.ruleId }
 
@@ -158,12 +272,27 @@ object DiagnosticLibrary {
         val list = ArrayList<DiagnosticGuideEntry>(arr.length())
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
+            val category = o.getString("category")
+            val defaultStage = when (category) {
+                "compile" -> "COMPILE_ERROR"
+                "runtime" -> "RUNTIME_ERROR"
+                "warning" -> "STATIC_WARNING"
+                "info" -> "INFORMATIONAL"
+                else -> "PARSE_ERROR"
+            }
+            val defaultSeverity = when (category) {
+                "warning" -> "WARNING"
+                "info" -> "INFORMATION"
+                else -> "ERROR"
+            }
             list.add(
                 DiagnosticGuideEntry(
                     ruleId = o.getString("ruleId"),
                     language = o.getString("language"),
                     originalIdentifier = o.getString("originalIdentifier"),
-                    category = o.getString("category"),
+                    category = category,
+                    stage = o.optString("stage").ifBlank { defaultStage },
+                    severity = o.optString("severity").ifBlank { defaultSeverity },
                     coverage = DiagnosticCoverage.fromRaw(o.optString("coverage")),
                     titleRo = o.getString("titleRo"),
                     titleEn = o.getString("titleEn"),
@@ -174,11 +303,20 @@ object DiagnosticLibrary {
                     badExample = o.optString("badExample"),
                     goodExample = o.optString("goodExample"),
                     guidanceRo = o.optString("guidanceRo"),
-                    guidanceEn = o.optString("guidanceEn")
+                    guidanceEn = o.optString("guidanceEn"),
+                    verificationRo = o.optString("verificationRo"),
+                    verificationEn = o.optString("verificationEn"),
+                    supportsQuickFix = o.optBoolean("supportsQuickFix", false)
                 )
             )
         }
         return list
+    }
+
+    internal fun resetAndLoadForTests(entries: List<DiagnosticGuideEntry>) {
+        synchronized(this) {
+            applyCache(entries)
+        }
     }
 
     private fun applyCache(entries: List<DiagnosticGuideEntry>) {
@@ -201,5 +339,10 @@ object DiagnosticLibrary {
     fun totalLoadedCount(): Int = cachedEntries?.size ?: 0
 
     fun activeCatalogCount(): Int =
-        cachedEntries?.count { it.coverage == DiagnosticCoverage.ACTIVE_DETECTOR } ?: 0
+        cachedEntries?.count { it.coverage.isImplemented } ?: 0
+
+    fun countByCoverage(): Map<DiagnosticCoverage, Int> {
+        val entries = cachedEntries.orEmpty()
+        return DiagnosticCoverage.entries.associateWith { cov -> entries.count { it.coverage == cov } }
+    }
 }

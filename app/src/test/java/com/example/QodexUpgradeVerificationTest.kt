@@ -43,13 +43,25 @@ class QodexUpgradeVerificationTest {
     val composeTestRule = createComposeRule()
 
     @Test
-    fun diagnosticCatalogHasAll1074EntriesAcross13GroupsAnd25ActiveDetectors() {
+    fun diagnosticCatalogHasAll1074EntriesAcross13GroupsAnd61ImplementedDetectors() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val entries = DiagnosticLibrary.ensureLoaded(context)
         assertEquals(1074, entries.size)
-        assertEquals(25, entries.count { it.coverage == DiagnosticCoverage.ACTIVE_DETECTOR })
-        assertEquals(1049, entries.count { it.coverage == DiagnosticCoverage.CATALOG_ONLY })
+        assertEquals(52, entries.count { it.coverage == DiagnosticCoverage.PARSER_DIAGNOSTIC })
+        assertEquals(8, entries.count { it.coverage == DiagnosticCoverage.RUNTIME_DIAGNOSTIC })
+        assertEquals(1, entries.count { it.coverage == DiagnosticCoverage.ACTIVE_DETECTOR })
+        assertEquals(0, entries.count { it.coverage == DiagnosticCoverage.COMPILER_DIAGNOSTIC })
+        assertEquals(1013, entries.count { it.coverage == DiagnosticCoverage.CATALOG_ONLY })
+        assertEquals(61, entries.count { it.coverage.isImplemented })
         assertEquals(entries.size, entries.map { it.ruleId }.toSet().size)
+        assertEquals(entries.size, entries.map { it.originalIdentifier }.toSet().size)
+
+        // Verify fixed misclassification (-Werror is a compile error, not a warning)
+        val werror = DiagnosticLibrary.findByRuleId("java_compiler_err_warnings_and_werror")
+        assertNotNull(werror)
+        assertEquals("compile", werror!!.category)
+        assertEquals("ERROR", werror.severity)
+        assertEquals("COMPILE_ERROR", werror.stage)
 
         val expectedGroups = mapOf(
             "JAVA" to 250,
@@ -68,12 +80,15 @@ class QodexUpgradeVerificationTest {
         )
         assertEquals(expectedGroups, entries.groupingBy { it.language }.eachCount())
 
-        // Every active entry has non-empty RO/EN explanation & examples
-        entries.filter { it.coverage == DiagnosticCoverage.ACTIVE_DETECTOR }.forEach { entry ->
+        // Every implemented entry has rich 6-part RO/EN explanations, examples, and verification
+        entries.filter { it.coverage.isImplemented }.forEach { entry ->
             assertTrue("Missing RO explanation for ${entry.ruleId}", entry.explanationRo.isNotBlank())
             assertTrue("Missing EN explanation for ${entry.ruleId}", entry.explanationEn.isNotBlank())
+            assertTrue("Missing causeRo for ${entry.ruleId}", entry.causeRo.isNotBlank())
             assertTrue("Missing badExample for ${entry.ruleId}", entry.badExample.isNotBlank())
             assertTrue("Missing goodExample for ${entry.ruleId}", entry.goodExample.isNotBlank())
+            assertTrue("Missing verificationRo for ${entry.ruleId}", entry.verificationRo.isNotBlank())
+            assertTrue("Missing verificationEn for ${entry.ruleId}", entry.verificationEn.isNotBlank())
         }
     }
 

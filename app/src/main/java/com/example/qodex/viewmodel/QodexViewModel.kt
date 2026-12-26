@@ -23,10 +23,13 @@ import com.example.qodex.ui.screens.IntelligenceModelOption
 import com.example.qodex.engine.CodeCompletionEngine
 import com.example.qodex.engine.CodeFormatter
 import com.example.qodex.engine.CompletionSuggestion
+import com.example.qodex.engine.DiagnosticCoverage
 import com.example.qodex.engine.DiagnosticLibrary
 import com.example.qodex.engine.HtmlPreviewBundler
 import com.example.qodex.engine.RuntimeEngineRegistry
 import com.example.qodex.engine.StaticCodeAnalyzer
+import com.example.qodex.engine.diagnostics.JavaScriptRuntimeDiagnosticParser
+import com.example.qodex.engine.diagnostics.QuickFixApplier
 import com.example.qodex.engine.runtime.ExecutionCoordinator
 import com.example.qodex.engine.runtime.ExecutionRequest
 import com.example.qodex.engine.runtime.RuntimeAvailabilityProbe
@@ -36,6 +39,7 @@ import com.example.qodex.model.CodeLanguage
 import com.example.qodex.model.DebugVariable
 import com.example.qodex.model.DebuggerState
 import com.example.qodex.model.DiagnosticIssue
+import com.example.qodex.model.DiagnosticStage
 import com.example.qodex.model.EditorTab
 import com.example.qodex.model.FileNode
 import com.example.qodex.model.IdeSettings
@@ -144,6 +148,7 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<QodexUiState> = _uiState.asStateFlow()
 
     private val autoSaveJobs = mutableMapOf<String, Job>()
+    private val runtimeDiagnosticsByFile = mutableMapOf<String, List<DiagnosticIssue>>()
     private var diagnosticsJob: Job? = null
     private var notificationJob: Job? = null
     private var executionJob: Job? = null
@@ -437,6 +442,8 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         if (expectedEpoch != workspaceLoadEpoch) return
+        runtimeDiagnosticsByFile.clear()
+        StaticCodeAnalyzer.clearCache()
         _uiState.update {
             it.copy(
                 isLoading = false,
@@ -695,6 +702,7 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         if (contentChanged) {
+            runtimeDiagnosticsByFile.remove(updatedTab.relativePath)
             refreshDiagnostics()
             if (settings.value.autoSaveEnabled) {
                 scheduleAutoSave(updatedTab.filePath, newContent)
@@ -716,6 +724,7 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { state ->
             state.copy(openTabs = state.openTabs.mapIndexed { i, t -> if (i == idx) updated else t })
         }
+        runtimeDiagnosticsByFile.remove(updated.relativePath)
         if (settings.value.autoSaveEnabled) scheduleAutoSave(updated.filePath, prev)
         refreshDiagnostics()
     }
@@ -733,8 +742,105 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { state ->
             state.copy(openTabs = state.openTabs.mapIndexed { i, t -> if (i == idx) updated else t })
         }
+        runtimeDiagnosticsByFile.remove(updated.relativePath)
         if (settings.value.autoSaveEnabled) scheduleAutoSave(updated.filePath, next)
         refreshDiagnostics()
+    }
+
+    /**
+     * Applies a deterministic Quick Fix safely:
+     * - Rejects stale edits via SHA-256 content hash comparison (never overwrites concurrent edits).
+     * - Preserves Undo history so the user can revert immediately.
+     * - Never auto-executes modified code.
+     */
+    fun applyQuickFix(issue: DiagnosticIssue): Boolean {
+        val fix = issue.quickFix ?: return false
+        val isRo = settings.value.appLanguage == AppLanguage.RO
+        val projectRoot = _uiState.value.activeProject?.rootPath ?: return false
+        val tabIdx = _uiState.value.openTabs.indexOfFirst { it.relativePath == issue.relativePath }
+
+        if (tabIdx >= 0) {
+            val tab = _uiState.value.openTabs[tabIdx]
+            when (val res = QuickFixApplier.apply(tab.content, fix)) {
+                is QuickFixApplier.ApplyResult.Applied -> {
+                    val (line, col) = computeLineCol(res.newContent, res.cursorOffset)
+                    val updatedTab = tab.copy(
+                        content = res.newContent,
+                        cursorLine = line,
+                        cursorColumn = col,
+                        selectionOffset = res.cursorOffset,
+                        undoStack = (tab.undoStack + tab.content).takeLast(30),
+                        redoStack = emptyList()
+                    )
+                    runtimeDiagnosticsByFile.remove(updatedTab.relativePath)
+                    _uiState.update { state ->
+                        state.copy(
+                            openTabs = state.openTabs.mapIndexed { i, t -> if (i == tabIdx) updatedTab else t }
+                        )
+                    }
+                    if (settings.value.autoSaveEnabled) {
+                        scheduleAutoSave(updatedTab.filePath, res.newContent)
+                    }
+                    refreshDiagnostics()
+                    showNotification(
+                        if (isRo) "Reparare aplicată în ${tab.fileName}. Poți folosi Undo pentru revenire."
+                        else "Quick fix applied to ${tab.fileName}. Use Undo to revert."
+                    )
+                    return true
+                }
+                is QuickFixApplier.ApplyResult.RejectedStaleContent -> {
+                    showNotification(if (isRo) res.reasonRo else res.reasonEn, isError = true)
+                    return false
+                }
+                is QuickFixApplier.ApplyResult.RejectedInvalidRange -> {
+                    showNotification(if (isRo) res.reasonRo else res.reasonEn, isError = true)
+                    return false
+                }
+            }
+        }
+
+        // File isn't open in a tab yet: read asynchronously, validate hash, open with Undo history holding original content.
+        viewModelScope.launch {
+            val file = File(projectRoot, issue.relativePath)
+            val original = fileRepo.readFile(file.absolutePath, projectRoot).getOrNull() ?: return@launch
+            when (val res = QuickFixApplier.apply(original, fix)) {
+                is QuickFixApplier.ApplyResult.Applied -> {
+                    val (line, col) = computeLineCol(res.newContent, res.cursorOffset)
+                    val newTab = EditorTab(
+                        filePath = file.absolutePath,
+                        relativePath = issue.relativePath,
+                        fileName = file.name,
+                        content = res.newContent,
+                        savedContent = original,
+                        language = CodeLanguage.fromFileName(file.name),
+                        cursorLine = line,
+                        cursorColumn = col,
+                        selectionOffset = res.cursorOffset,
+                        undoStack = listOf(original)
+                    )
+                    runtimeDiagnosticsByFile.remove(issue.relativePath)
+                    _uiState.update { state ->
+                        val nextList = state.openTabs + newTab
+                        state.copy(openTabs = nextList, activeTabIndex = nextList.lastIndex)
+                    }
+                    if (settings.value.autoSaveEnabled) {
+                        scheduleAutoSave(newTab.filePath, res.newContent)
+                    }
+                    refreshDiagnostics()
+                    showNotification(
+                        if (isRo) "Reparare aplicată în ${file.name}. Poți folosi Undo pentru revenire."
+                        else "Quick fix applied to ${file.name}. Use Undo to revert."
+                    )
+                }
+                is QuickFixApplier.ApplyResult.RejectedStaleContent -> {
+                    showNotification(if (isRo) res.reasonRo else res.reasonEn, isError = true)
+                }
+                is QuickFixApplier.ApplyResult.RejectedInvalidRange -> {
+                    showNotification(if (isRo) res.reasonRo else res.reasonEn, isError = true)
+                }
+            }
+        }
+        return true
     }
 
     fun insertSnippetAtCursor(snippet: String, replaceWordPrefix: Boolean = false) {
@@ -1071,6 +1177,22 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
                             )
                         )
                         appendTerminalEntries(*newEntries.toTypedArray())
+                        if (tab.language == CodeLanguage.JAVASCRIPT) {
+                            val captured = if (result.stderr.isNotBlank()) {
+                                JavaScriptRuntimeDiagnosticParser.parseRuntimeStderr(
+                                    fileName = tab.fileName,
+                                    relativePath = tab.relativePath,
+                                    stderr = result.stderr,
+                                    wrapperLineOffset = 2
+                                )
+                            } else emptyList()
+                            if (captured.isNotEmpty()) {
+                                runtimeDiagnosticsByFile[tab.relativePath] = captured
+                            } else {
+                                runtimeDiagnosticsByFile.remove(tab.relativePath)
+                            }
+                            refreshDiagnostics()
+                        }
                     }
                     is RuntimeExecutionResult.NativeSetupRequired -> {
                         _uiState.update { it.copy(isTerminalVisible = true) }
@@ -1522,31 +1644,43 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
 
+            val currentTabSize = settings.value.tabSize
             try {
                 allFiles.forEachIndexed { idx, file ->
                     val fileIssues = withContext(Dispatchers.IO) {
                         runCatching {
                             val rel = file.relativeTo(rootFile).path.replace('\\', '/')
-                            if (file.length() > StaticCodeAnalyzer.MAX_ANALYZE_BYTES) {
+                            val lang = CodeLanguage.fromFileName(file.name)
+                            val staticItems = if (file.length() > StaticCodeAnalyzer.MAX_ANALYZE_BYTES) {
+                                val guide = DiagnosticLibrary.findByRuleId("file_too_large_for_scan")
                                 listOf(
                                     DiagnosticIssue(
                                         severity = IssueSeverity.INFORMATION,
                                         fileName = file.name,
                                         relativePath = rel,
                                         line = null,
+                                        language = lang,
+                                        stage = DiagnosticStage.INFORMATIONAL,
                                         ruleId = "file_too_large_for_scan",
+                                        guideId = "file_too_large_for_scan",
+                                        coverageTag = DiagnosticCoverage.ACTIVE_DETECTOR.raw,
+                                        titleRo = guide?.titleRo ?: "Fișier exclus (>512 KB)",
+                                        titleEn = guide?.titleEn ?: "File skipped (>512 KB)",
                                         originalMessage = "QODEX.info.file-too-large (${file.length()} bytes)",
                                         messageRo = "Fișier exclus din scanarea rapidă (>512 KB).",
-                                        messageEn = "File skipped from rapid static scan (>512 KB)."
+                                        messageEn = "File skipped from rapid static scan (>512 KB).",
+                                        explanationRo = guide?.explanationRo,
+                                        explanationEn = guide?.explanationEn
                                     )
                                 )
                             } else {
                                 val content = openMap[file.absolutePath]
                                     ?: openMap[runCatching { file.canonicalPath }.getOrNull()]
                                     ?: file.readText()
-                                val lang = CodeLanguage.fromFileName(file.name)
-                                StaticCodeAnalyzer.analyze(file.name, rel, content, lang)
+                                StaticCodeAnalyzer.analyze(file.name, rel, content, lang, tabSize = currentTabSize)
                             }
+                            val runtimeItems = runtimeDiagnosticsByFile[rel].orEmpty()
+                            staticItems + runtimeItems
                         }.getOrDefault(emptyList())
                     }
                     collected.addAll(fileIssues)
