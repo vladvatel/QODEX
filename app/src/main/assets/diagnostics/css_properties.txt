@@ -1,675 +1,938 @@
--moz-appearance	nonstandard
--moz-binding	nonstandard
--moz-border-bottom-colors	nonstandard
--moz-border-left-colors	nonstandard
--moz-border-right-colors	nonstandard
--moz-border-top-colors	nonstandard
--moz-context-properties	nonstandard
--moz-float-edge	nonstandard
--moz-force-broken-image-icon	nonstandard
--moz-orient	nonstandard
--moz-outline-radius	nonstandard
--moz-outline-radius-bottomleft	nonstandard
--moz-outline-radius-bottomright	nonstandard
--moz-outline-radius-topleft	nonstandard
--moz-outline-radius-topright	nonstandard
--moz-stack-sizing	nonstandard
--moz-text-blink	nonstandard
--moz-user-focus	nonstandard
--moz-user-input	nonstandard
--moz-user-modify	nonstandard
--moz-window-dragging	nonstandard
--moz-window-shadow	nonstandard
--ms-accelerator	nonstandard
--ms-block-progression	nonstandard
--ms-content-zoom-chaining	nonstandard
--ms-content-zoom-limit	nonstandard
--ms-content-zoom-limit-max	nonstandard
--ms-content-zoom-limit-min	nonstandard
--ms-content-zoom-snap	nonstandard
--ms-content-zoom-snap-points	nonstandard
--ms-content-zoom-snap-type	nonstandard
--ms-content-zooming	nonstandard
--ms-filter	nonstandard
--ms-flow-from	nonstandard
--ms-flow-into	nonstandard
--ms-grid-columns	nonstandard
--ms-grid-rows	nonstandard
--ms-high-contrast-adjust	nonstandard
--ms-hyphenate-limit-chars	nonstandard
--ms-hyphenate-limit-lines	nonstandard
--ms-hyphenate-limit-zone	nonstandard
--ms-ime-align	nonstandard
--ms-overflow-style	nonstandard
--ms-scroll-chaining	nonstandard
--ms-scroll-limit	nonstandard
--ms-scroll-limit-x-max	nonstandard
--ms-scroll-limit-x-min	nonstandard
--ms-scroll-limit-y-max	nonstandard
--ms-scroll-limit-y-min	nonstandard
--ms-scroll-rails	nonstandard
--ms-scroll-snap-points-x	nonstandard
--ms-scroll-snap-points-y	nonstandard
--ms-scroll-snap-type	nonstandard
--ms-scroll-snap-x	nonstandard
--ms-scroll-snap-y	nonstandard
--ms-scroll-translation	nonstandard
--ms-scrollbar-3dlight-color	nonstandard
--ms-scrollbar-arrow-color	nonstandard
--ms-scrollbar-base-color	nonstandard
--ms-scrollbar-darkshadow-color	nonstandard
--ms-scrollbar-face-color	nonstandard
--ms-scrollbar-highlight-color	nonstandard
--ms-scrollbar-shadow-color	nonstandard
--ms-scrollbar-track-color	nonstandard
--ms-text-autospace	nonstandard
--ms-touch-select	nonstandard
--ms-user-select	nonstandard
--ms-wrap-flow	nonstandard
--ms-wrap-margin	nonstandard
--ms-wrap-through	nonstandard
--webkit-appearance	nonstandard
--webkit-border-after	nonstandard
--webkit-border-after-color	nonstandard
--webkit-border-after-style	nonstandard
--webkit-border-after-width	nonstandard
--webkit-border-before	nonstandard
--webkit-border-before-color	nonstandard
--webkit-border-before-style	nonstandard
--webkit-border-before-width	nonstandard
--webkit-border-end	nonstandard
--webkit-border-end-color	nonstandard
--webkit-border-end-style	nonstandard
--webkit-border-end-width	nonstandard
--webkit-border-start	nonstandard
--webkit-border-start-color	nonstandard
--webkit-border-start-style	nonstandard
--webkit-border-start-width	nonstandard
--webkit-box-reflect	nonstandard
--webkit-line-clamp	standard
--webkit-mask	nonstandard
--webkit-mask-attachment	nonstandard
--webkit-mask-clip	nonstandard
--webkit-mask-composite	nonstandard
--webkit-mask-image	nonstandard
--webkit-mask-origin	nonstandard
--webkit-mask-position	nonstandard
--webkit-mask-position-x	nonstandard
--webkit-mask-position-y	nonstandard
--webkit-mask-repeat	nonstandard
--webkit-mask-repeat-x	nonstandard
--webkit-mask-repeat-y	nonstandard
--webkit-mask-size	nonstandard
--webkit-overflow-scrolling	nonstandard
--webkit-tap-highlight-color	nonstandard
--webkit-text-fill-color	standard
--webkit-text-stroke	standard
--webkit-text-stroke-color	standard
--webkit-text-stroke-width	standard
--webkit-touch-callout	nonstandard
--webkit-user-modify	nonstandard
--webkit-user-select	nonstandard
-accent-color	standard
-align-content	standard
-align-items	standard
-align-self	standard
-align-tracks	nonstandard
-alignment-baseline	standard
-all	standard
-anchor-name	experimental
-anchor-scope	experimental
-animation	standard
-animation-composition	standard
-animation-delay	standard
-animation-direction	standard
-animation-duration	standard
-animation-fill-mode	standard
-animation-iteration-count	standard
-animation-name	standard
-animation-play-state	standard
-animation-range	experimental
-animation-range-end	experimental
-animation-range-start	experimental
-animation-timeline	experimental
-animation-timing-function	standard
-animation-trigger	standard
-appearance	standard
-aspect-ratio	standard
-backdrop-filter	standard
-backface-visibility	standard
-background	standard
-background-attachment	standard
-background-blend-mode	standard
-background-clip	standard
-background-color	standard
-background-image	standard
-background-origin	standard
-background-position	standard
-background-position-x	standard
-background-position-y	standard
-background-repeat	standard
-background-size	standard
-baseline-shift	standard
-baseline-source	standard
-block-size	standard
-border	standard
-border-block	standard
-border-block-color	standard
-border-block-end	standard
-border-block-end-color	standard
-border-block-end-style	standard
-border-block-end-width	standard
-border-block-start	standard
-border-block-start-color	standard
-border-block-start-style	standard
-border-block-start-width	standard
-border-block-style	standard
-border-block-width	standard
-border-bottom	standard
-border-bottom-color	standard
-border-bottom-left-radius	standard
-border-bottom-right-radius	standard
-border-bottom-style	standard
-border-bottom-width	standard
-border-collapse	standard
-border-color	standard
-border-end-end-radius	standard
-border-end-start-radius	standard
-border-image	standard
-border-image-outset	standard
-border-image-repeat	standard
-border-image-slice	standard
-border-image-source	standard
-border-image-width	standard
-border-inline	standard
-border-inline-color	standard
-border-inline-end	standard
-border-inline-end-color	standard
-border-inline-end-style	standard
-border-inline-end-width	standard
-border-inline-start	standard
-border-inline-start-color	standard
-border-inline-start-style	standard
-border-inline-start-width	standard
-border-inline-style	standard
-border-inline-width	standard
-border-left	standard
-border-left-color	standard
-border-left-style	standard
-border-left-width	standard
-border-radius	standard
-border-right	standard
-border-right-color	standard
-border-right-style	standard
-border-right-width	standard
-border-shape	standard
-border-spacing	standard
-border-start-end-radius	standard
-border-start-start-radius	standard
-border-style	standard
-border-top	standard
-border-top-color	standard
-border-top-left-radius	standard
-border-top-right-radius	standard
-border-top-style	standard
-border-top-width	standard
-border-width	standard
-bottom	standard
-box-align	nonstandard
-box-decoration-break	standard
-box-direction	nonstandard
-box-flex	nonstandard
-box-flex-group	nonstandard
-box-lines	nonstandard
-box-ordinal-group	nonstandard
-box-orient	nonstandard
-box-pack	nonstandard
-box-shadow	standard
-box-sizing	standard
-break-after	standard
-break-before	standard
-break-inside	standard
-caption-side	standard
-caret	standard
-caret-animation	standard
-caret-color	standard
-caret-shape	standard
-clear	standard
-clip	obsolete
-clip-path	standard
-clip-rule	standard
-color	standard
-color-interpolation	standard
-color-interpolation-filters	standard
-color-scheme	standard
-column-count	standard
-column-fill	standard
-column-gap	standard
-column-height	standard
-column-rule	standard
-column-rule-color	standard
-column-rule-style	standard
-column-rule-width	standard
-column-span	standard
-column-width	standard
-column-wrap	standard
-columns	standard
-contain	standard
-contain-intrinsic-block-size	standard
-contain-intrinsic-height	standard
-contain-intrinsic-inline-size	standard
-contain-intrinsic-size	standard
-contain-intrinsic-width	standard
-container	standard
-container-name	standard
-container-type	standard
-content	standard
-content-visibility	standard
-corner-block-end-shape	standard
-corner-block-start-shape	standard
-corner-bottom-left-shape	standard
-corner-bottom-right-shape	standard
-corner-bottom-shape	standard
-corner-end-end-shape	standard
-corner-end-start-shape	standard
-corner-inline-end-shape	standard
-corner-inline-start-shape	standard
-corner-left-shape	standard
-corner-right-shape	standard
-corner-shape	standard
-corner-start-end-shape	standard
-corner-start-start-shape	standard
-corner-top-left-shape	standard
-corner-top-right-shape	standard
-corner-top-shape	standard
-counter-increment	standard
-counter-reset	standard
-counter-set	standard
-cursor	standard
-cx	standard
-cy	standard
-d	standard
-direction	standard
-display	standard
-dominant-baseline	standard
-dynamic-range-limit	standard
-empty-cells	standard
-field-sizing	experimental
-fill	standard
-fill-opacity	standard
-fill-rule	standard
-filter	standard
-flex	standard
-flex-basis	standard
-flex-direction	standard
-flex-flow	standard
-flex-grow	standard
-flex-line-count	standard
-flex-shrink	standard
-flex-wrap	standard
-float	standard
-flood-color	standard
-flood-opacity	standard
-font	standard
-font-family	standard
-font-feature-settings	standard
-font-kerning	standard
-font-language-override	standard
-font-optical-sizing	standard
-font-palette	standard
-font-size	standard
-font-size-adjust	standard
-font-smooth	nonstandard
-font-stretch	obsolete
-font-style	standard
-font-synthesis	standard
-font-synthesis-position	experimental
-font-synthesis-small-caps	standard
-font-synthesis-style	standard
-font-synthesis-weight	standard
-font-variant	standard
-font-variant-alternates	standard
-font-variant-caps	standard
-font-variant-east-asian	standard
-font-variant-emoji	standard
-font-variant-ligatures	standard
-font-variant-numeric	standard
-font-variant-position	standard
-font-variation-settings	standard
-font-weight	standard
-font-width	experimental
-forced-color-adjust	standard
-frame-sizing	standard
-gap	standard
-grid	standard
-grid-area	standard
-grid-auto-columns	standard
-grid-auto-flow	standard
-grid-auto-rows	standard
-grid-column	standard
-grid-column-end	standard
-grid-column-gap	obsolete
-grid-column-start	standard
-grid-gap	obsolete
-grid-row	standard
-grid-row-end	standard
-grid-row-gap	obsolete
-grid-row-start	standard
-grid-template	standard
-grid-template-areas	standard
-grid-template-columns	standard
-grid-template-rows	standard
-hanging-punctuation	standard
-height	standard
-hyphenate-character	standard
-hyphenate-limit-chars	standard
-hyphens	standard
-image-orientation	standard
-image-rendering	standard
-image-resolution	experimental
-ime-mode	obsolete
-initial-letter	standard
-initial-letter-align	experimental
-inline-size	standard
-inset	standard
-inset-block	standard
-inset-block-end	standard
-inset-block-start	standard
-inset-inline	standard
-inset-inline-end	standard
-inset-inline-start	standard
-interactivity	standard
-interest-delay	standard
-interest-delay-end	standard
-interest-delay-start	standard
-interpolate-size	experimental
-isolation	standard
-justify-content	standard
-justify-items	standard
-justify-self	standard
-justify-tracks	nonstandard
-left	standard
-letter-spacing	standard
-lighting-color	standard
-line-break	standard
-line-clamp	standard
-line-height	standard
-line-height-step	experimental
-link-parameters	experimental
-list-style	standard
-list-style-image	standard
-list-style-position	standard
-list-style-type	standard
-margin	standard
-margin-block	standard
-margin-block-end	standard
-margin-block-start	standard
-margin-bottom	standard
-margin-inline	standard
-margin-inline-end	standard
-margin-inline-start	standard
-margin-left	standard
-margin-right	standard
-margin-top	standard
-margin-trim	experimental
-marker	standard
-marker-end	standard
-marker-mid	standard
-marker-start	standard
-mask	standard
-mask-border	standard
-mask-border-mode	standard
-mask-border-outset	standard
-mask-border-repeat	standard
-mask-border-slice	standard
-mask-border-source	standard
-mask-border-width	standard
-mask-clip	standard
-mask-composite	standard
-mask-image	standard
-mask-mode	standard
-mask-origin	standard
-mask-position	standard
-mask-repeat	standard
-mask-size	standard
-mask-type	standard
-masonry-auto-flow	nonstandard
-math-depth	standard
-math-shift	experimental
-math-style	standard
-max-block-size	standard
-max-height	standard
-max-inline-size	standard
-max-lines	experimental
-max-width	standard
-min-block-size	standard
-min-height	standard
-min-inline-size	standard
-min-width	standard
-mix-blend-mode	standard
-object-fit	standard
-object-position	standard
-object-view-box	experimental
-offset	standard
-offset-anchor	standard
-offset-distance	standard
-offset-path	standard
-offset-position	standard
-offset-rotate	standard
-opacity	standard
-order	standard
-orphans	standard
-outline	standard
-outline-color	standard
-outline-offset	standard
-outline-style	standard
-outline-width	standard
-overflow	standard
-overflow-anchor	standard
-overflow-block	standard
-overflow-clip-box	nonstandard
-overflow-clip-margin	standard
-overflow-inline	standard
-overflow-wrap	standard
-overflow-x	standard
-overflow-y	standard
-overlay	experimental
-overscroll-behavior	standard
-overscroll-behavior-block	standard
-overscroll-behavior-inline	standard
-overscroll-behavior-x	standard
-overscroll-behavior-y	standard
-padding	standard
-padding-block	standard
-padding-block-end	standard
-padding-block-start	standard
-padding-bottom	standard
-padding-inline	standard
-padding-inline-end	standard
-padding-inline-start	standard
-padding-left	standard
-padding-right	standard
-padding-top	standard
-page	standard
-page-break-after	obsolete
-page-break-before	obsolete
-page-break-inside	obsolete
-paint-order	standard
-path-length	standard
-perspective	standard
-perspective-origin	standard
-place-content	standard
-place-items	standard
-place-self	standard
-pointer-events	standard
-position	standard
-position-anchor	experimental
-position-area	experimental
-position-try	experimental
-position-try-fallbacks	experimental
-position-try-order	experimental
-position-visibility	experimental
-print-color-adjust	standard
-quotes	standard
-r	standard
-reading-flow	standard
-reading-order	standard
-resize	standard
-right	standard
-rotate	standard
-row-gap	standard
-ruby-align	standard
-ruby-merge	experimental
-ruby-overhang	standard
-ruby-position	standard
-rx	standard
-ry	standard
-scale	standard
-scroll-axis-lock	standard
-scroll-behavior	standard
-scroll-initial-target	experimental
-scroll-margin	standard
-scroll-margin-block	standard
-scroll-margin-block-end	standard
-scroll-margin-block-start	standard
-scroll-margin-bottom	standard
-scroll-margin-inline	standard
-scroll-margin-inline-end	standard
-scroll-margin-inline-start	standard
-scroll-margin-left	standard
-scroll-margin-right	standard
-scroll-margin-top	standard
-scroll-marker-group	standard
-scroll-padding	standard
-scroll-padding-block	standard
-scroll-padding-block-end	standard
-scroll-padding-block-start	standard
-scroll-padding-bottom	standard
-scroll-padding-inline	standard
-scroll-padding-inline-end	standard
-scroll-padding-inline-start	standard
-scroll-padding-left	standard
-scroll-padding-right	standard
-scroll-padding-top	standard
-scroll-snap-align	standard
-scroll-snap-coordinate	obsolete
-scroll-snap-destination	obsolete
-scroll-snap-points-x	obsolete
-scroll-snap-points-y	obsolete
-scroll-snap-stop	standard
-scroll-snap-type	standard
-scroll-snap-type-x	obsolete
-scroll-snap-type-y	obsolete
-scroll-target-group	standard
-scroll-timeline	experimental
-scroll-timeline-axis	experimental
-scroll-timeline-name	experimental
-scrollbar-color	standard
-scrollbar-gutter	standard
-scrollbar-width	standard
-shape-image-threshold	standard
-shape-margin	standard
-shape-outside	standard
-shape-rendering	standard
-speak-as	experimental
-stop-color	standard
-stop-opacity	standard
-stroke	standard
-stroke-color	experimental
-stroke-dasharray	standard
-stroke-dashoffset	standard
-stroke-linecap	standard
-stroke-linejoin	standard
-stroke-miterlimit	standard
-stroke-opacity	standard
-stroke-width	standard
-tab-size	standard
-table-layout	standard
-text-align	standard
-text-align-last	standard
-text-anchor	standard
-text-autospace	standard
-text-autospace-size	standard
-text-box	standard
-text-box-edge	standard
-text-box-trim	standard
-text-combine-upright	standard
-text-decoration	standard
-text-decoration-color	standard
-text-decoration-inset	standard
-text-decoration-line	standard
-text-decoration-skip	experimental
-text-decoration-skip-ink	standard
-text-decoration-skip-spaces	standard
-text-decoration-style	standard
-text-decoration-thickness	standard
-text-emphasis	standard
-text-emphasis-color	standard
-text-emphasis-position	standard
-text-emphasis-style	standard
-text-fit	standard
-text-indent	standard
-text-justify	standard
-text-orientation	standard
-text-overflow	standard
-text-rendering	standard
-text-shadow	standard
-text-size-adjust	experimental
-text-spacing-trim	experimental
-text-transform	standard
-text-underline-offset	standard
-text-underline-position	standard
-text-wrap	standard
-text-wrap-mode	standard
-text-wrap-style	standard
-timeline-scope	experimental
-timeline-trigger	standard
-timeline-trigger-activation-range	standard
-timeline-trigger-activation-range-end	standard
-timeline-trigger-activation-range-start	standard
-timeline-trigger-active-range	standard
-timeline-trigger-active-range-end	standard
-timeline-trigger-active-range-start	standard
-timeline-trigger-name	standard
-timeline-trigger-source	standard
-top	standard
-touch-action	standard
-transform	standard
-transform-box	standard
-transform-origin	standard
-transform-style	standard
-transition	standard
-transition-behavior	standard
-transition-delay	standard
-transition-duration	standard
-transition-property	standard
-transition-timing-function	standard
-translate	standard
-trigger-scope	standard
-unicode-bidi	standard
-user-select	standard
-vector-effect	standard
-vertical-align	standard
-view-timeline	experimental
-view-timeline-axis	experimental
-view-timeline-inset	experimental
-view-timeline-name	experimental
-view-transition-class	standard
-view-transition-group	standard
-view-transition-name	standard
-view-transition-scope	standard
-visibility	standard
-white-space	standard
-white-space-collapse	standard
-widows	standard
-width	standard
-will-change	standard
-window-drag	standard
-word-break	standard
-word-spacing	standard
-word-wrap	standard
-writing-mode	standard
-x	standard
-y	standard
-z-index	standard
-zoom	standard
+-khtml-box-align	obsolete	mdn/bcd
+-khtml-box-direction	obsolete	mdn/bcd
+-khtml-box-flex	obsolete	mdn/bcd
+-khtml-box-flex-group	obsolete	mdn/bcd
+-khtml-box-lines	obsolete	mdn/bcd
+-khtml-box-ordinal-group	obsolete	mdn/bcd
+-khtml-box-orient	obsolete	mdn/bcd
+-khtml-box-pack	obsolete	mdn/bcd
+-khtml-line-break	nonstandard	mdn/bcd
+-khtml-opacity	nonstandard	mdn/bcd
+-khtml-user-modify	obsolete	mdn/bcd
+-khtml-user-select	nonstandard	mdn/bcd
+-moz-animation	nonstandard	mdn/bcd
+-moz-animation-delay	nonstandard	mdn/bcd
+-moz-animation-direction	nonstandard	mdn/bcd
+-moz-animation-duration	nonstandard	mdn/bcd
+-moz-animation-fill-mode	nonstandard	mdn/bcd
+-moz-animation-iteration-count	nonstandard	mdn/bcd
+-moz-animation-name	nonstandard	mdn/bcd
+-moz-animation-play-state	nonstandard	mdn/bcd
+-moz-animation-timing-function	nonstandard	mdn/bcd
+-moz-appearance	nonstandard	mdn/data
+-moz-backface-visibility	nonstandard	mdn/bcd
+-moz-background-clip	nonstandard	mdn/bcd
+-moz-background-origin	nonstandard	mdn/bcd
+-moz-background-size	nonstandard	mdn/bcd
+-moz-binding	nonstandard	mdn/data
+-moz-border-bottom-colors	nonstandard	mdn/data
+-moz-border-end-color	nonstandard	mdn/bcd
+-moz-border-end-style	nonstandard	mdn/bcd
+-moz-border-end-width	nonstandard	mdn/bcd
+-moz-border-image	nonstandard	mdn/bcd
+-moz-border-left-colors	nonstandard	mdn/data
+-moz-border-radius	nonstandard	mdn/bcd
+-moz-border-radius-bottomleft	nonstandard	mdn/bcd
+-moz-border-radius-bottomright	nonstandard	mdn/bcd
+-moz-border-radius-topleft	nonstandard	mdn/bcd
+-moz-border-radius-topright	nonstandard	mdn/bcd
+-moz-border-right-colors	nonstandard	mdn/data
+-moz-border-start-color	nonstandard	mdn/bcd
+-moz-border-start-style	nonstandard	mdn/bcd
+-moz-border-top-colors	nonstandard	mdn/data
+-moz-box-align	obsolete	mdn/bcd
+-moz-box-direction	obsolete	mdn/bcd
+-moz-box-flex	obsolete	mdn/bcd
+-moz-box-ordinal-group	obsolete	mdn/bcd
+-moz-box-orient	obsolete	mdn/bcd
+-moz-box-pack	obsolete	mdn/bcd
+-moz-box-shadow	nonstandard	mdn/bcd
+-moz-box-sizing	nonstandard	mdn/bcd
+-moz-column-count	nonstandard	mdn/bcd
+-moz-column-fill	nonstandard	mdn/bcd
+-moz-column-rule	nonstandard	mdn/bcd
+-moz-column-rule-color	nonstandard	mdn/bcd
+-moz-column-rule-style	nonstandard	mdn/bcd
+-moz-column-rule-width	nonstandard	mdn/bcd
+-moz-column-width	nonstandard	mdn/bcd
+-moz-columns	nonstandard	mdn/bcd
+-moz-context-properties	nonstandard	mdn/data
+-moz-float-edge	nonstandard	mdn/data
+-moz-font-feature-settings	nonstandard	mdn/bcd
+-moz-font-language-override	nonstandard	mdn/bcd
+-moz-force-broken-image-icon	nonstandard	mdn/data
+-moz-hyphens	nonstandard	mdn/bcd
+-moz-margin-end	nonstandard	mdn/bcd
+-moz-margin-start	nonstandard	mdn/bcd
+-moz-opacity	nonstandard	mdn/bcd
+-moz-orient	nonstandard	mdn/data
+-moz-osx-font-smoothing	nonstandard	mdn/bcd
+-moz-outline	nonstandard	mdn/bcd
+-moz-outline-color	nonstandard	mdn/bcd
+-moz-outline-radius	nonstandard	mdn/data
+-moz-outline-radius-bottomleft	nonstandard	mdn/data
+-moz-outline-radius-bottomright	nonstandard	mdn/data
+-moz-outline-radius-topleft	nonstandard	mdn/data
+-moz-outline-radius-topright	nonstandard	mdn/data
+-moz-outline-style	nonstandard	mdn/bcd
+-moz-outline-width	nonstandard	mdn/bcd
+-moz-padding-end	nonstandard	mdn/bcd
+-moz-padding-start	nonstandard	mdn/bcd
+-moz-perspective	nonstandard	mdn/bcd
+-moz-perspective-origin	nonstandard	mdn/bcd
+-moz-stack-sizing	nonstandard	mdn/data
+-moz-tab-size	nonstandard	mdn/bcd
+-moz-text-align-last	nonstandard	mdn/bcd
+-moz-text-blink	nonstandard	mdn/data
+-moz-text-decoration-color	nonstandard	mdn/bcd
+-moz-text-decoration-line	nonstandard	mdn/bcd
+-moz-text-decoration-style	nonstandard	mdn/bcd
+-moz-text-size-adjust	experimental	mdn/bcd
+-moz-transform	nonstandard	mdn/bcd
+-moz-transform-origin	nonstandard	mdn/bcd
+-moz-transform-style	nonstandard	mdn/bcd
+-moz-transition	nonstandard	mdn/bcd
+-moz-transition-delay	nonstandard	mdn/bcd
+-moz-transition-duration	nonstandard	mdn/bcd
+-moz-transition-property	nonstandard	mdn/bcd
+-moz-transition-timing-function	nonstandard	mdn/bcd
+-moz-user-focus	nonstandard	mdn/data
+-moz-user-input	nonstandard	mdn/data
+-moz-user-modify	nonstandard	mdn/data
+-moz-user-select	nonstandard	mdn/bcd
+-moz-window-dragging	nonstandard	mdn/data
+-moz-window-shadow	nonstandard	mdn/data
+-ms-accelerator	nonstandard	mdn/data
+-ms-block-progression	nonstandard	mdn/data
+-ms-content-zoom-chaining	nonstandard	mdn/data
+-ms-content-zoom-limit	nonstandard	mdn/data
+-ms-content-zoom-limit-max	nonstandard	mdn/data
+-ms-content-zoom-limit-min	nonstandard	mdn/data
+-ms-content-zoom-snap	nonstandard	mdn/data
+-ms-content-zoom-snap-points	nonstandard	mdn/data
+-ms-content-zoom-snap-type	nonstandard	mdn/data
+-ms-content-zooming	nonstandard	mdn/data
+-ms-filter	nonstandard	mdn/data
+-ms-flex	nonstandard	mdn/bcd
+-ms-flex-direction	nonstandard	mdn/bcd
+-ms-flex-positive	nonstandard	mdn/bcd
+-ms-flow-from	nonstandard	mdn/data
+-ms-flow-into	nonstandard	mdn/data
+-ms-grid-columns	nonstandard	mdn/data
+-ms-grid-rows	nonstandard	mdn/data
+-ms-high-contrast-adjust	nonstandard	mdn/data
+-ms-hyphenate-limit-chars	nonstandard	mdn/data
+-ms-hyphenate-limit-lines	nonstandard	mdn/data
+-ms-hyphenate-limit-zone	nonstandard	mdn/data
+-ms-hyphens	nonstandard	mdn/bcd
+-ms-ime-align	nonstandard	mdn/data
+-ms-ime-mode	obsolete	mdn/bcd
+-ms-line-break	nonstandard	mdn/bcd
+-ms-order	nonstandard	mdn/bcd
+-ms-overflow-style	nonstandard	mdn/data
+-ms-overflow-x	nonstandard	mdn/bcd
+-ms-overflow-y	nonstandard	mdn/bcd
+-ms-scroll-chaining	nonstandard	mdn/data
+-ms-scroll-limit	nonstandard	mdn/data
+-ms-scroll-limit-x-max	nonstandard	mdn/data
+-ms-scroll-limit-x-min	nonstandard	mdn/data
+-ms-scroll-limit-y-max	nonstandard	mdn/data
+-ms-scroll-limit-y-min	nonstandard	mdn/data
+-ms-scroll-rails	nonstandard	mdn/data
+-ms-scroll-snap-points-x	nonstandard	mdn/data
+-ms-scroll-snap-points-y	nonstandard	mdn/data
+-ms-scroll-snap-type	nonstandard	mdn/data
+-ms-scroll-snap-x	nonstandard	mdn/data
+-ms-scroll-snap-y	nonstandard	mdn/data
+-ms-scroll-translation	nonstandard	mdn/data
+-ms-scrollbar-3dlight-color	nonstandard	mdn/data
+-ms-scrollbar-arrow-color	nonstandard	mdn/data
+-ms-scrollbar-base-color	nonstandard	mdn/data
+-ms-scrollbar-darkshadow-color	nonstandard	mdn/data
+-ms-scrollbar-face-color	nonstandard	mdn/data
+-ms-scrollbar-highlight-color	nonstandard	mdn/data
+-ms-scrollbar-shadow-color	nonstandard	mdn/data
+-ms-scrollbar-track-color	nonstandard	mdn/data
+-ms-text-autospace	nonstandard	mdn/data
+-ms-text-combine-horizontal	nonstandard	mdn/bcd
+-ms-text-overflow	nonstandard	mdn/bcd
+-ms-touch-action	nonstandard	mdn/bcd
+-ms-touch-select	nonstandard	mdn/data
+-ms-transform	nonstandard	mdn/bcd
+-ms-transform-origin	nonstandard	mdn/bcd
+-ms-transition	nonstandard	mdn/bcd
+-ms-transition-delay	nonstandard	mdn/bcd
+-ms-transition-duration	nonstandard	mdn/bcd
+-ms-transition-property	nonstandard	mdn/bcd
+-ms-transition-timing-function	nonstandard	mdn/bcd
+-ms-user-select	nonstandard	mdn/data
+-ms-word-break	nonstandard	mdn/bcd
+-ms-wrap-flow	nonstandard	mdn/data
+-ms-wrap-margin	nonstandard	mdn/data
+-ms-wrap-through	nonstandard	mdn/data
+-ms-writing-mode	nonstandard	mdn/bcd
+-o-animation	nonstandard	mdn/bcd
+-o-animation-delay	nonstandard	mdn/bcd
+-o-animation-direction	nonstandard	mdn/bcd
+-o-animation-duration	nonstandard	mdn/bcd
+-o-animation-fill-mode	nonstandard	mdn/bcd
+-o-animation-iteration-count	nonstandard	mdn/bcd
+-o-animation-name	nonstandard	mdn/bcd
+-o-animation-play-state	nonstandard	mdn/bcd
+-o-animation-timing-function	nonstandard	mdn/bcd
+-o-background-size	nonstandard	mdn/bcd
+-o-border-image	nonstandard	mdn/bcd
+-o-object-fit	nonstandard	mdn/bcd
+-o-object-position	nonstandard	mdn/bcd
+-o-tab-size	nonstandard	mdn/bcd
+-o-text-overflow	nonstandard	mdn/bcd
+-o-transform	nonstandard	mdn/bcd
+-o-transform-origin	nonstandard	mdn/bcd
+-o-transition	nonstandard	mdn/bcd
+-o-transition-delay	nonstandard	mdn/bcd
+-o-transition-duration	nonstandard	mdn/bcd
+-o-transition-property	nonstandard	mdn/bcd
+-o-transition-timing-function	nonstandard	mdn/bcd
+-webkit-align-content	nonstandard	mdn/bcd
+-webkit-align-items	nonstandard	mdn/bcd
+-webkit-align-self	nonstandard	mdn/bcd
+-webkit-animation	nonstandard	mdn/bcd
+-webkit-animation-delay	nonstandard	mdn/bcd
+-webkit-animation-direction	nonstandard	mdn/bcd
+-webkit-animation-duration	nonstandard	mdn/bcd
+-webkit-animation-fill-mode	nonstandard	mdn/bcd
+-webkit-animation-iteration-count	nonstandard	mdn/bcd
+-webkit-animation-name	nonstandard	mdn/bcd
+-webkit-animation-play-state	nonstandard	mdn/bcd
+-webkit-animation-timing-function	nonstandard	mdn/bcd
+-webkit-app-region	experimental	mdn/bcd
+-webkit-appearance	nonstandard	mdn/data
+-webkit-backdrop-filter	nonstandard	mdn/bcd
+-webkit-backface-visibility	nonstandard	mdn/bcd
+-webkit-background-clip	nonstandard	mdn/bcd
+-webkit-background-origin	nonstandard	mdn/bcd
+-webkit-background-size	nonstandard	mdn/bcd
+-webkit-border-after	nonstandard	mdn/data
+-webkit-border-after-color	nonstandard	mdn/data
+-webkit-border-after-style	nonstandard	mdn/data
+-webkit-border-after-width	nonstandard	mdn/data
+-webkit-border-before	nonstandard	mdn/data
+-webkit-border-before-color	nonstandard	mdn/data
+-webkit-border-before-style	nonstandard	mdn/data
+-webkit-border-before-width	nonstandard	mdn/data
+-webkit-border-bottom-left-radius	nonstandard	mdn/bcd
+-webkit-border-bottom-right-radius	nonstandard	mdn/bcd
+-webkit-border-end	nonstandard	mdn/data
+-webkit-border-end-color	nonstandard	mdn/data
+-webkit-border-end-style	nonstandard	mdn/data
+-webkit-border-end-width	nonstandard	mdn/data
+-webkit-border-horizontal-spacing	nonstandard	mdn/bcd
+-webkit-border-image	nonstandard	mdn/bcd
+-webkit-border-image-slice	nonstandard	mdn/bcd
+-webkit-border-radius	nonstandard	mdn/bcd
+-webkit-border-start	nonstandard	mdn/data
+-webkit-border-start-color	nonstandard	mdn/data
+-webkit-border-start-style	nonstandard	mdn/data
+-webkit-border-start-width	nonstandard	mdn/data
+-webkit-border-top-left-radius	nonstandard	mdn/bcd
+-webkit-border-top-right-radius	nonstandard	mdn/bcd
+-webkit-border-vertical-spacing	nonstandard	mdn/bcd
+-webkit-box-align	obsolete	mdn/bcd
+-webkit-box-decoration-break	nonstandard	mdn/bcd
+-webkit-box-direction	obsolete	mdn/bcd
+-webkit-box-flex	obsolete	mdn/bcd
+-webkit-box-flex-group	obsolete	mdn/bcd
+-webkit-box-lines	obsolete	mdn/bcd
+-webkit-box-ordinal-group	obsolete	mdn/bcd
+-webkit-box-orient	obsolete	mdn/bcd
+-webkit-box-pack	obsolete	mdn/bcd
+-webkit-box-reflect	nonstandard	mdn/data
+-webkit-box-shadow	nonstandard	mdn/bcd
+-webkit-box-sizing	nonstandard	mdn/bcd
+-webkit-clip-path	nonstandard	mdn/bcd
+-webkit-column-axis	experimental	mdn/bcd
+-webkit-column-break-after	nonstandard	mdn/bcd
+-webkit-column-break-before	nonstandard	mdn/bcd
+-webkit-column-break-inside	nonstandard	mdn/bcd
+-webkit-column-count	nonstandard	mdn/bcd
+-webkit-column-fill	nonstandard	mdn/bcd
+-webkit-column-progression	experimental	mdn/bcd
+-webkit-column-rule	nonstandard	mdn/bcd
+-webkit-column-rule-color	nonstandard	mdn/bcd
+-webkit-column-rule-style	nonstandard	mdn/bcd
+-webkit-column-rule-width	nonstandard	mdn/bcd
+-webkit-column-span	nonstandard	mdn/bcd
+-webkit-column-width	nonstandard	mdn/bcd
+-webkit-columns	nonstandard	mdn/bcd
+-webkit-cursor-visibility	experimental	mdn/bcd
+-webkit-filter	nonstandard	mdn/bcd
+-webkit-flex	nonstandard	mdn/bcd
+-webkit-flex-basis	nonstandard	mdn/bcd
+-webkit-flex-direction	nonstandard	mdn/bcd
+-webkit-flex-flow	nonstandard	mdn/bcd
+-webkit-flex-grow	nonstandard	mdn/bcd
+-webkit-flex-shrink	nonstandard	mdn/bcd
+-webkit-flex-wrap	nonstandard	mdn/bcd
+-webkit-font-feature-settings	nonstandard	mdn/bcd
+-webkit-font-kerning	nonstandard	mdn/bcd
+-webkit-font-smoothing	nonstandard	mdn/bcd
+-webkit-font-variant-ligatures	nonstandard	mdn/bcd
+-webkit-hyphenate-character	nonstandard	mdn/bcd
+-webkit-hyphenate-limit-after	experimental	mdn/bcd
+-webkit-hyphenate-limit-before	experimental	mdn/bcd
+-webkit-hyphenate-limit-lines	experimental	mdn/bcd
+-webkit-hyphens	nonstandard	mdn/bcd
+-webkit-initial-letter	nonstandard	mdn/bcd
+-webkit-justify-content	nonstandard	mdn/bcd
+-webkit-line-align	experimental	mdn/bcd
+-webkit-line-box-contain	experimental	mdn/bcd
+-webkit-line-break	nonstandard	mdn/bcd
+-webkit-line-clamp	standard	mdn/data
+-webkit-line-grid	experimental	mdn/bcd
+-webkit-line-snap	experimental	mdn/bcd
+-webkit-locale	nonstandard	mdn/bcd
+-webkit-logical-height	nonstandard	mdn/bcd
+-webkit-logical-width	nonstandard	mdn/bcd
+-webkit-margin-after	nonstandard	mdn/bcd
+-webkit-margin-before	nonstandard	mdn/bcd
+-webkit-margin-end	nonstandard	mdn/bcd
+-webkit-margin-start	nonstandard	mdn/bcd
+-webkit-mask	nonstandard	mdn/data
+-webkit-mask-attachment	nonstandard	mdn/data
+-webkit-mask-box-image	nonstandard	mdn/bcd
+-webkit-mask-box-image-outset	nonstandard	mdn/bcd
+-webkit-mask-box-image-repeat	nonstandard	mdn/bcd
+-webkit-mask-box-image-slice	nonstandard	mdn/bcd
+-webkit-mask-box-image-source	nonstandard	mdn/bcd
+-webkit-mask-box-image-width	nonstandard	mdn/bcd
+-webkit-mask-clip	nonstandard	mdn/data
+-webkit-mask-composite	nonstandard	mdn/data
+-webkit-mask-image	nonstandard	mdn/data
+-webkit-mask-origin	nonstandard	mdn/data
+-webkit-mask-position	nonstandard	mdn/data
+-webkit-mask-position-x	nonstandard	mdn/data
+-webkit-mask-position-y	nonstandard	mdn/data
+-webkit-mask-repeat	nonstandard	mdn/data
+-webkit-mask-repeat-x	nonstandard	mdn/data
+-webkit-mask-repeat-y	nonstandard	mdn/data
+-webkit-mask-size	nonstandard	mdn/data
+-webkit-mask-source-type	experimental	mdn/bcd
+-webkit-max-inline-size	nonstandard	mdn/bcd
+-webkit-max-logical-height	nonstandard	mdn/bcd
+-webkit-max-logical-width	nonstandard	mdn/bcd
+-webkit-min-logical-height	nonstandard	mdn/bcd
+-webkit-min-logical-width	nonstandard	mdn/bcd
+-webkit-nbsp-mode	experimental	mdn/bcd
+-webkit-order	nonstandard	mdn/bcd
+-webkit-overflow-scrolling	nonstandard	mdn/data
+-webkit-padding-end	nonstandard	mdn/bcd
+-webkit-padding-start	nonstandard	mdn/bcd
+-webkit-perspective	nonstandard	mdn/bcd
+-webkit-perspective-origin	nonstandard	mdn/bcd
+-webkit-perspective-origin-x	nonstandard	mdn/bcd
+-webkit-perspective-origin-y	nonstandard	mdn/bcd
+-webkit-print-color-adjust	nonstandard	mdn/bcd
+-webkit-rtl-ordering	nonstandard	mdn/bcd
+-webkit-ruby-position	nonstandard	mdn/bcd
+-webkit-scroll-snap-type	nonstandard	mdn/bcd
+-webkit-shape-margin	nonstandard	mdn/bcd
+-webkit-tap-highlight-color	nonstandard	mdn/data
+-webkit-text-combine	nonstandard	mdn/bcd
+-webkit-text-decoration-color	nonstandard	mdn/bcd
+-webkit-text-decoration-line	nonstandard	mdn/bcd
+-webkit-text-decoration-skip	obsolete	mdn/bcd
+-webkit-text-decoration-style	nonstandard	mdn/bcd
+-webkit-text-decorations-in-effect	nonstandard	mdn/bcd
+-webkit-text-emphasis	nonstandard	mdn/bcd
+-webkit-text-emphasis-color	nonstandard	mdn/bcd
+-webkit-text-emphasis-position	nonstandard	mdn/bcd
+-webkit-text-emphasis-style	nonstandard	mdn/bcd
+-webkit-text-fill-color	standard	mdn/data
+-webkit-text-orientation	nonstandard	mdn/bcd
+-webkit-text-security	nonstandard	mdn/bcd
+-webkit-text-size-adjust	experimental	mdn/bcd
+-webkit-text-stroke	standard	mdn/data
+-webkit-text-stroke-color	standard	mdn/data
+-webkit-text-stroke-width	standard	mdn/data
+-webkit-text-underline-position	nonstandard	mdn/bcd
+-webkit-text-zoom	experimental	mdn/bcd
+-webkit-touch-callout	nonstandard	mdn/data
+-webkit-transform	nonstandard	mdn/bcd
+-webkit-transform-origin	nonstandard	mdn/bcd
+-webkit-transform-origin-x	nonstandard	mdn/bcd
+-webkit-transform-origin-y	nonstandard	mdn/bcd
+-webkit-transform-origin-z	nonstandard	mdn/bcd
+-webkit-transform-style	nonstandard	mdn/bcd
+-webkit-transition	nonstandard	mdn/bcd
+-webkit-transition-delay	nonstandard	mdn/bcd
+-webkit-transition-duration	nonstandard	mdn/bcd
+-webkit-transition-property	nonstandard	mdn/bcd
+-webkit-transition-timing-function	nonstandard	mdn/bcd
+-webkit-user-drag	nonstandard	mdn/bcd
+-webkit-user-modify	nonstandard	mdn/data
+-webkit-user-select	nonstandard	mdn/data
+-webkit-writing-mode	nonstandard	mdn/bcd
+accent-color	standard	mdn/data
+align-content	standard	mdn/data
+align-items	standard	mdn/data
+align-self	standard	mdn/data
+align-tracks	nonstandard	mdn/data
+alignment-baseline	standard	mdn/data
+all	standard	mdn/data
+anchor-name	experimental	mdn/data
+anchor-scope	experimental	mdn/data
+animation	standard	mdn/data
+animation-composition	standard	mdn/data
+animation-delay	standard	mdn/data
+animation-direction	standard	mdn/data
+animation-duration	standard	mdn/data
+animation-fill-mode	standard	mdn/data
+animation-iteration-count	standard	mdn/data
+animation-name	standard	mdn/data
+animation-play-state	standard	mdn/data
+animation-range	experimental	mdn/data
+animation-range-end	experimental	mdn/data
+animation-range-start	experimental	mdn/data
+animation-timeline	experimental	mdn/data
+animation-timing-function	standard	mdn/data
+animation-trigger	standard	mdn/data
+appearance	standard	mdn/data
+aspect-ratio	standard	mdn/data
+backdrop-filter	standard	mdn/data
+backface-visibility	standard	mdn/data
+background	standard	mdn/data
+background-attachment	standard	mdn/data
+background-blend-mode	standard	mdn/data
+background-clip	standard	mdn/data
+background-color	standard	mdn/data
+background-image	standard	mdn/data
+background-origin	standard	mdn/data
+background-position	standard	mdn/data
+background-position-x	standard	mdn/data
+background-position-y	standard	mdn/data
+background-repeat	standard	mdn/data
+background-size	standard	mdn/data
+baseline-shift	standard	mdn/data
+baseline-source	standard	mdn/data
+block-size	standard	mdn/data
+border	standard	mdn/data
+border-block	standard	mdn/data
+border-block-color	standard	mdn/data
+border-block-end	standard	mdn/data
+border-block-end-color	standard	mdn/data
+border-block-end-style	standard	mdn/data
+border-block-end-width	standard	mdn/data
+border-block-start	standard	mdn/data
+border-block-start-color	standard	mdn/data
+border-block-start-style	standard	mdn/data
+border-block-start-width	standard	mdn/data
+border-block-style	standard	mdn/data
+border-block-width	standard	mdn/data
+border-bottom	standard	mdn/data
+border-bottom-color	standard	mdn/data
+border-bottom-left-radius	standard	mdn/data
+border-bottom-right-radius	standard	mdn/data
+border-bottom-style	standard	mdn/data
+border-bottom-width	standard	mdn/data
+border-collapse	standard	mdn/data
+border-color	standard	mdn/data
+border-end-end-radius	standard	mdn/data
+border-end-start-radius	standard	mdn/data
+border-image	standard	mdn/data
+border-image-outset	standard	mdn/data
+border-image-repeat	standard	mdn/data
+border-image-slice	standard	mdn/data
+border-image-source	standard	mdn/data
+border-image-width	standard	mdn/data
+border-inline	standard	mdn/data
+border-inline-color	standard	mdn/data
+border-inline-end	standard	mdn/data
+border-inline-end-color	standard	mdn/data
+border-inline-end-style	standard	mdn/data
+border-inline-end-width	standard	mdn/data
+border-inline-start	standard	mdn/data
+border-inline-start-color	standard	mdn/data
+border-inline-start-style	standard	mdn/data
+border-inline-start-width	standard	mdn/data
+border-inline-style	standard	mdn/data
+border-inline-width	standard	mdn/data
+border-left	standard	mdn/data
+border-left-color	standard	mdn/data
+border-left-style	standard	mdn/data
+border-left-width	standard	mdn/data
+border-radius	standard	mdn/data
+border-right	standard	mdn/data
+border-right-color	standard	mdn/data
+border-right-style	standard	mdn/data
+border-right-width	standard	mdn/data
+border-shape	standard	mdn/data
+border-spacing	standard	mdn/data
+border-start-end-radius	standard	mdn/data
+border-start-start-radius	standard	mdn/data
+border-style	standard	mdn/data
+border-top	standard	mdn/data
+border-top-color	standard	mdn/data
+border-top-left-radius	standard	mdn/data
+border-top-right-radius	standard	mdn/data
+border-top-style	standard	mdn/data
+border-top-width	standard	mdn/data
+border-width	standard	mdn/data
+bottom	standard	mdn/data
+box-align	nonstandard	mdn/data
+box-decoration-break	standard	mdn/data
+box-direction	nonstandard	mdn/data
+box-flex	nonstandard	mdn/data
+box-flex-group	nonstandard	mdn/data
+box-lines	nonstandard	mdn/data
+box-ordinal-group	nonstandard	mdn/data
+box-orient	nonstandard	mdn/data
+box-pack	nonstandard	mdn/data
+box-shadow	standard	mdn/data
+box-sizing	standard	mdn/data
+break-after	standard	mdn/data
+break-before	standard	mdn/data
+break-inside	standard	mdn/data
+caption-side	standard	mdn/data
+caret	standard	mdn/data
+caret-animation	standard	mdn/data
+caret-color	standard	mdn/data
+caret-shape	standard	mdn/data
+clear	standard	mdn/data
+clip	obsolete	mdn/data
+clip-path	standard	mdn/data
+clip-rule	standard	mdn/data
+color	standard	mdn/data
+color-interpolation	standard	mdn/data
+color-interpolation-filters	standard	mdn/data
+color-scheme	standard	mdn/data
+column-count	standard	mdn/data
+column-fill	standard	mdn/data
+column-gap	standard	mdn/data
+column-height	standard	mdn/data
+column-rule	standard	mdn/data
+column-rule-color	standard	mdn/data
+column-rule-style	standard	mdn/data
+column-rule-width	standard	mdn/data
+column-span	standard	mdn/data
+column-width	standard	mdn/data
+column-wrap	standard	mdn/data
+columns	standard	mdn/data
+contain	standard	mdn/data
+contain-intrinsic-block-size	standard	mdn/data
+contain-intrinsic-height	standard	mdn/data
+contain-intrinsic-inline-size	standard	mdn/data
+contain-intrinsic-size	standard	mdn/data
+contain-intrinsic-width	standard	mdn/data
+container	standard	mdn/data
+container-name	standard	mdn/data
+container-type	standard	mdn/data
+content	standard	mdn/data
+content-visibility	standard	mdn/data
+corner-block-end-shape	standard	mdn/data
+corner-block-start-shape	standard	mdn/data
+corner-bottom-left-shape	standard	mdn/data
+corner-bottom-right-shape	standard	mdn/data
+corner-bottom-shape	standard	mdn/data
+corner-end-end-shape	standard	mdn/data
+corner-end-start-shape	standard	mdn/data
+corner-inline-end-shape	standard	mdn/data
+corner-inline-start-shape	standard	mdn/data
+corner-left-shape	standard	mdn/data
+corner-right-shape	standard	mdn/data
+corner-shape	standard	mdn/data
+corner-start-end-shape	standard	mdn/data
+corner-start-start-shape	standard	mdn/data
+corner-top-left-shape	standard	mdn/data
+corner-top-right-shape	standard	mdn/data
+corner-top-shape	standard	mdn/data
+counter-increment	standard	mdn/data
+counter-reset	standard	mdn/data
+counter-set	standard	mdn/data
+cursor	standard	mdn/data
+cx	standard	mdn/data
+cy	standard	mdn/data
+d	standard	mdn/data
+direction	standard	mdn/data
+display	standard	mdn/data
+dominant-baseline	standard	mdn/data
+dynamic-range-limit	standard	mdn/data
+empty-cells	standard	mdn/data
+field-sizing	experimental	mdn/data
+fill	standard	mdn/data
+fill-opacity	standard	mdn/data
+fill-rule	standard	mdn/data
+filter	standard	mdn/data
+flex	standard	mdn/data
+flex-basis	standard	mdn/data
+flex-direction	standard	mdn/data
+flex-flow	standard	mdn/data
+flex-grow	standard	mdn/data
+flex-line-count	standard	mdn/data
+flex-shrink	standard	mdn/data
+flex-wrap	standard	mdn/data
+float	standard	mdn/data
+flood-color	standard	mdn/data
+flood-opacity	standard	mdn/data
+font	standard	mdn/data
+font-family	standard	mdn/data
+font-feature-settings	standard	mdn/data
+font-kerning	standard	mdn/data
+font-language-override	standard	mdn/data
+font-optical-sizing	standard	mdn/data
+font-palette	standard	mdn/data
+font-size	standard	mdn/data
+font-size-adjust	standard	mdn/data
+font-smooth	nonstandard	mdn/data
+font-stretch	obsolete	mdn/data
+font-style	standard	mdn/data
+font-synthesis	standard	mdn/data
+font-synthesis-position	experimental	mdn/data
+font-synthesis-small-caps	standard	mdn/data
+font-synthesis-style	standard	mdn/data
+font-synthesis-weight	standard	mdn/data
+font-variant	standard	mdn/data
+font-variant-alternates	standard	mdn/data
+font-variant-caps	standard	mdn/data
+font-variant-east-asian	standard	mdn/data
+font-variant-emoji	standard	mdn/data
+font-variant-ligatures	standard	mdn/data
+font-variant-numeric	standard	mdn/data
+font-variant-position	standard	mdn/data
+font-variation-settings	standard	mdn/data
+font-weight	standard	mdn/data
+font-width	experimental	mdn/data
+forced-color-adjust	standard	mdn/data
+frame-sizing	standard	mdn/data
+gap	standard	mdn/data
+grid	standard	mdn/data
+grid-area	standard	mdn/data
+grid-auto-columns	standard	mdn/data
+grid-auto-flow	standard	mdn/data
+grid-auto-rows	standard	mdn/data
+grid-column	standard	mdn/data
+grid-column-end	standard	mdn/data
+grid-column-gap	obsolete	mdn/data
+grid-column-start	standard	mdn/data
+grid-gap	obsolete	mdn/data
+grid-row	standard	mdn/data
+grid-row-end	standard	mdn/data
+grid-row-gap	obsolete	mdn/data
+grid-row-start	standard	mdn/data
+grid-template	standard	mdn/data
+grid-template-areas	standard	mdn/data
+grid-template-columns	standard	mdn/data
+grid-template-rows	standard	mdn/data
+hanging-punctuation	standard	mdn/data
+height	standard	mdn/data
+hyphenate-character	standard	mdn/data
+hyphenate-limit-chars	standard	mdn/data
+hyphens	standard	mdn/data
+image-orientation	standard	mdn/data
+image-rendering	standard	mdn/data
+image-resolution	experimental	mdn/data
+ime-mode	obsolete	mdn/data
+initial-letter	standard	mdn/data
+initial-letter-align	experimental	mdn/data
+inline-size	standard	mdn/data
+inset	standard	mdn/data
+inset-block	standard	mdn/data
+inset-block-end	standard	mdn/data
+inset-block-start	standard	mdn/data
+inset-inline	standard	mdn/data
+inset-inline-end	standard	mdn/data
+inset-inline-start	standard	mdn/data
+interactivity	standard	mdn/data
+interest-delay	standard	mdn/data
+interest-delay-end	standard	mdn/data
+interest-delay-start	standard	mdn/data
+interpolate-size	experimental	mdn/data
+isolation	standard	mdn/data
+justify-content	standard	mdn/data
+justify-items	standard	mdn/data
+justify-self	standard	mdn/data
+justify-tracks	nonstandard	mdn/data
+left	standard	mdn/data
+letter-spacing	standard	mdn/data
+lighting-color	standard	mdn/data
+line-break	standard	mdn/data
+line-clamp	standard	mdn/data
+line-height	standard	mdn/data
+line-height-step	experimental	mdn/data
+link-parameters	experimental	mdn/data
+list-style	standard	mdn/data
+list-style-image	standard	mdn/data
+list-style-position	standard	mdn/data
+list-style-type	standard	mdn/data
+margin	standard	mdn/data
+margin-block	standard	mdn/data
+margin-block-end	standard	mdn/data
+margin-block-start	standard	mdn/data
+margin-bottom	standard	mdn/data
+margin-inline	standard	mdn/data
+margin-inline-end	standard	mdn/data
+margin-inline-start	standard	mdn/data
+margin-left	standard	mdn/data
+margin-right	standard	mdn/data
+margin-top	standard	mdn/data
+margin-trim	experimental	mdn/data
+marker	standard	mdn/data
+marker-end	standard	mdn/data
+marker-mid	standard	mdn/data
+marker-start	standard	mdn/data
+mask	standard	mdn/data
+mask-border	standard	mdn/data
+mask-border-mode	standard	mdn/data
+mask-border-outset	standard	mdn/data
+mask-border-repeat	standard	mdn/data
+mask-border-slice	standard	mdn/data
+mask-border-source	standard	mdn/data
+mask-border-width	standard	mdn/data
+mask-clip	standard	mdn/data
+mask-composite	standard	mdn/data
+mask-image	standard	mdn/data
+mask-mode	standard	mdn/data
+mask-origin	standard	mdn/data
+mask-position	standard	mdn/data
+mask-repeat	standard	mdn/data
+mask-size	standard	mdn/data
+mask-type	standard	mdn/data
+masonry-auto-flow	nonstandard	mdn/data
+math-depth	standard	mdn/data
+math-shift	experimental	mdn/data
+math-style	standard	mdn/data
+max-block-size	standard	mdn/data
+max-height	standard	mdn/data
+max-inline-size	standard	mdn/data
+max-lines	experimental	mdn/data
+max-width	standard	mdn/data
+min-block-size	standard	mdn/data
+min-height	standard	mdn/data
+min-inline-size	standard	mdn/data
+min-width	standard	mdn/data
+mix-blend-mode	standard	mdn/data
+object-fit	standard	mdn/data
+object-position	standard	mdn/data
+object-view-box	experimental	mdn/data
+offset	standard	mdn/data
+offset-anchor	standard	mdn/data
+offset-distance	standard	mdn/data
+offset-path	standard	mdn/data
+offset-position	standard	mdn/data
+offset-rotate	standard	mdn/data
+opacity	standard	mdn/data
+order	standard	mdn/data
+orphans	standard	mdn/data
+outline	standard	mdn/data
+outline-color	standard	mdn/data
+outline-offset	standard	mdn/data
+outline-style	standard	mdn/data
+outline-width	standard	mdn/data
+overflow	standard	mdn/data
+overflow-anchor	standard	mdn/data
+overflow-block	standard	mdn/data
+overflow-clip-box	nonstandard	mdn/data
+overflow-clip-margin	standard	mdn/data
+overflow-inline	standard	mdn/data
+overflow-wrap	standard	mdn/data
+overflow-x	standard	mdn/data
+overflow-y	standard	mdn/data
+overlay	experimental	mdn/data
+overscroll-behavior	standard	mdn/data
+overscroll-behavior-block	standard	mdn/data
+overscroll-behavior-inline	standard	mdn/data
+overscroll-behavior-x	standard	mdn/data
+overscroll-behavior-y	standard	mdn/data
+padding	standard	mdn/data
+padding-block	standard	mdn/data
+padding-block-end	standard	mdn/data
+padding-block-start	standard	mdn/data
+padding-bottom	standard	mdn/data
+padding-inline	standard	mdn/data
+padding-inline-end	standard	mdn/data
+padding-inline-start	standard	mdn/data
+padding-left	standard	mdn/data
+padding-right	standard	mdn/data
+padding-top	standard	mdn/data
+page	standard	mdn/data
+page-break-after	obsolete	mdn/data
+page-break-before	obsolete	mdn/data
+page-break-inside	obsolete	mdn/data
+paint-order	standard	mdn/data
+path-length	standard	mdn/data
+perspective	standard	mdn/data
+perspective-origin	standard	mdn/data
+place-content	standard	mdn/data
+place-items	standard	mdn/data
+place-self	standard	mdn/data
+pointer-events	standard	mdn/data
+position	standard	mdn/data
+position-anchor	experimental	mdn/data
+position-area	experimental	mdn/data
+position-try	experimental	mdn/data
+position-try-fallbacks	experimental	mdn/data
+position-try-order	experimental	mdn/data
+position-visibility	experimental	mdn/data
+print-color-adjust	standard	mdn/data
+quotes	standard	mdn/data
+r	standard	mdn/data
+reading-flow	standard	mdn/data
+reading-order	standard	mdn/data
+resize	standard	mdn/data
+right	standard	mdn/data
+rotate	standard	mdn/data
+row-gap	standard	mdn/data
+ruby-align	standard	mdn/data
+ruby-merge	experimental	mdn/data
+ruby-overhang	standard	mdn/data
+ruby-position	standard	mdn/data
+rx	standard	mdn/data
+ry	standard	mdn/data
+scale	standard	mdn/data
+scroll-axis-lock	standard	mdn/data
+scroll-behavior	standard	mdn/data
+scroll-initial-target	experimental	mdn/data
+scroll-margin	standard	mdn/data
+scroll-margin-block	standard	mdn/data
+scroll-margin-block-end	standard	mdn/data
+scroll-margin-block-start	standard	mdn/data
+scroll-margin-bottom	standard	mdn/data
+scroll-margin-inline	standard	mdn/data
+scroll-margin-inline-end	standard	mdn/data
+scroll-margin-inline-start	standard	mdn/data
+scroll-margin-left	standard	mdn/data
+scroll-margin-right	standard	mdn/data
+scroll-margin-top	standard	mdn/data
+scroll-marker-group	standard	mdn/data
+scroll-padding	standard	mdn/data
+scroll-padding-block	standard	mdn/data
+scroll-padding-block-end	standard	mdn/data
+scroll-padding-block-start	standard	mdn/data
+scroll-padding-bottom	standard	mdn/data
+scroll-padding-inline	standard	mdn/data
+scroll-padding-inline-end	standard	mdn/data
+scroll-padding-inline-start	standard	mdn/data
+scroll-padding-left	standard	mdn/data
+scroll-padding-right	standard	mdn/data
+scroll-padding-top	standard	mdn/data
+scroll-snap-align	standard	mdn/data
+scroll-snap-coordinate	obsolete	mdn/data
+scroll-snap-destination	obsolete	mdn/data
+scroll-snap-points-x	obsolete	mdn/data
+scroll-snap-points-y	obsolete	mdn/data
+scroll-snap-stop	standard	mdn/data
+scroll-snap-type	standard	mdn/data
+scroll-snap-type-x	obsolete	mdn/data
+scroll-snap-type-y	obsolete	mdn/data
+scroll-target-group	standard	mdn/data
+scroll-timeline	experimental	mdn/data
+scroll-timeline-axis	experimental	mdn/data
+scroll-timeline-name	experimental	mdn/data
+scrollbar-color	standard	mdn/data
+scrollbar-gutter	standard	mdn/data
+scrollbar-width	standard	mdn/data
+shape-image-threshold	standard	mdn/data
+shape-margin	standard	mdn/data
+shape-outside	standard	mdn/data
+shape-rendering	standard	mdn/data
+speak-as	experimental	mdn/data
+stop-color	standard	mdn/data
+stop-opacity	standard	mdn/data
+stroke	standard	mdn/data
+stroke-color	experimental	mdn/data
+stroke-dasharray	standard	mdn/data
+stroke-dashoffset	standard	mdn/data
+stroke-linecap	standard	mdn/data
+stroke-linejoin	standard	mdn/data
+stroke-miterlimit	standard	mdn/data
+stroke-opacity	standard	mdn/data
+stroke-width	standard	mdn/data
+tab-size	standard	mdn/data
+table-layout	standard	mdn/data
+text-align	standard	mdn/data
+text-align-last	standard	mdn/data
+text-anchor	standard	mdn/data
+text-autospace	standard	mdn/data
+text-autospace-size	standard	mdn/data
+text-box	standard	mdn/data
+text-box-edge	standard	mdn/data
+text-box-trim	standard	mdn/data
+text-combine-upright	standard	mdn/data
+text-decoration	standard	mdn/data
+text-decoration-color	standard	mdn/data
+text-decoration-inset	standard	mdn/data
+text-decoration-line	standard	mdn/data
+text-decoration-skip	experimental	mdn/data
+text-decoration-skip-ink	standard	mdn/data
+text-decoration-skip-spaces	standard	mdn/data
+text-decoration-style	standard	mdn/data
+text-decoration-thickness	standard	mdn/data
+text-emphasis	standard	mdn/data
+text-emphasis-color	standard	mdn/data
+text-emphasis-position	standard	mdn/data
+text-emphasis-style	standard	mdn/data
+text-fit	standard	mdn/data
+text-indent	standard	mdn/data
+text-justify	standard	mdn/data
+text-orientation	standard	mdn/data
+text-overflow	standard	mdn/data
+text-rendering	standard	mdn/data
+text-shadow	standard	mdn/data
+text-size-adjust	experimental	mdn/data
+text-spacing-trim	experimental	mdn/data
+text-transform	standard	mdn/data
+text-underline-offset	standard	mdn/data
+text-underline-position	standard	mdn/data
+text-wrap	standard	mdn/data
+text-wrap-mode	standard	mdn/data
+text-wrap-style	standard	mdn/data
+timeline-scope	experimental	mdn/data
+timeline-trigger	standard	mdn/data
+timeline-trigger-activation-range	standard	mdn/data
+timeline-trigger-activation-range-end	standard	mdn/data
+timeline-trigger-activation-range-start	standard	mdn/data
+timeline-trigger-active-range	standard	mdn/data
+timeline-trigger-active-range-end	standard	mdn/data
+timeline-trigger-active-range-start	standard	mdn/data
+timeline-trigger-name	standard	mdn/data
+timeline-trigger-source	standard	mdn/data
+top	standard	mdn/data
+touch-action	standard	mdn/data
+transform	standard	mdn/data
+transform-box	standard	mdn/data
+transform-origin	standard	mdn/data
+transform-style	standard	mdn/data
+transition	standard	mdn/data
+transition-behavior	standard	mdn/data
+transition-delay	standard	mdn/data
+transition-duration	standard	mdn/data
+transition-property	standard	mdn/data
+transition-timing-function	standard	mdn/data
+translate	standard	mdn/data
+trigger-scope	standard	mdn/data
+unicode-bidi	standard	mdn/data
+user-select	standard	mdn/data
+vector-effect	standard	mdn/data
+vertical-align	standard	mdn/data
+view-timeline	experimental	mdn/data
+view-timeline-axis	experimental	mdn/data
+view-timeline-inset	experimental	mdn/data
+view-timeline-name	experimental	mdn/data
+view-transition-class	standard	mdn/data
+view-transition-group	standard	mdn/data
+view-transition-name	standard	mdn/data
+view-transition-scope	standard	mdn/data
+visibility	standard	mdn/data
+white-space	standard	mdn/data
+white-space-collapse	standard	mdn/data
+widows	standard	mdn/data
+width	standard	mdn/data
+will-change	standard	mdn/data
+window-drag	standard	mdn/data
+word-break	standard	mdn/data
+word-spacing	standard	mdn/data
+word-wrap	standard	mdn/data
+writing-mode	standard	mdn/data
+x	standard	mdn/data
+y	standard	mdn/data
+z-index	standard	mdn/data
+zoom	standard	mdn/data

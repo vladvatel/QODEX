@@ -20,6 +20,45 @@ object HtmlDiagnosticDetector : LanguageDiagnosticDetector {
 
     private val RAW_TEXT_TAGS = setOf("script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes")
 
+    /**
+     * Official WHATWG HTML5 §13.2.5.80 numeric character reference replacement table
+     * mapping Windows-1252 bytes in 0x80..0x9F to their corresponding Unicode scalar values.
+     * The 5 unmapped positions (0x81, 0x8D, 0x8F, 0x90, 0x9D) retain their original code point.
+     */
+    internal val WINDOWS_1252_REPLACEMENTS: Map<Long, Long> = mapOf(
+        0x80L to 0x20ACL, // €
+        0x82L to 0x201AL, // ‚
+        0x83L to 0x0192L, // ƒ
+        0x84L to 0x201EL, // „
+        0x85L to 0x2026L, // …
+        0x86L to 0x2020L, // †
+        0x87L to 0x2021L, // ‡
+        0x88L to 0x02C6L, // ˆ
+        0x89L to 0x2030L, // ‰
+        0x8AL to 0x0160L, // Š
+        0x8BL to 0x2039L, // ‹
+        0x8CL to 0x0152L, // Œ
+        0x8EL to 0x017DL, // Ž
+        0x91L to 0x2018L, // ‘
+        0x92L to 0x2019L, // ’
+        0x93L to 0x201CL, // “
+        0x94L to 0x201DL, // ”
+        0x95L to 0x2022L, // •
+        0x96L to 0x2013L, // –
+        0x97L to 0x2014L, // —
+        0x98L to 0x02DCL, // ˜
+        0x99L to 0x2122L, // ™
+        0x9AL to 0x0161L, // š
+        0x9BL to 0x203AL, // ›
+        0x9CL to 0x0153L, // œ
+        0x9EL to 0x017EL, // ž
+        0x9FL to 0x0178L  // Ÿ
+    )
+
+    private fun isUnicodeNoncharacter(cp: Long): Boolean =
+        (cp in 0xFDD0L..0xFDEFL) ||
+            (cp in 0x0L..0x10FFFFL && ((cp and 0xFFFFL) == 0xFFFEL || (cp and 0xFFFFL) == 0xFFFFL))
+
     internal enum class CharReferenceKind {
         VALID_SEMICOLON,
         VALID_LEGACY,
@@ -35,9 +74,11 @@ object HtmlDiagnosticDetector : LanguageDiagnosticDetector {
         val nextOffset: Int,
         val matchedName: String? = null,
         val numericCodePoint: Long? = null,
+        val decodedCodePoint: Long? = null,
         val numericErrorRuleId: String? = null,
         val numericIsHex: Boolean = false,
-        val numericRawDigits: String? = null
+        val numericRawDigits: String? = null,
+        val missingSemicolon: Boolean = false
     )
 
     /**
@@ -87,33 +128,75 @@ object HtmlDiagnosticDetector : LanguageDiagnosticDetector {
             val codePoint = runCatching {
                 numText.toLong(if (isHex) 16 else 10)
             }.getOrDefault(Long.MAX_VALUE)
-            if (p < n && content[p] == ';') p++
+            val hasSemi = p < n && content[p] == ';'
+            if (hasSemi) p++
+            val missingSemi = !hasSemi
             val endOff = p.coerceAtMost(n)
+            // Per WHATWG §13.2.5.80: ASCII whitespace 0x09 (TAB), 0x0A (LF), 0x0C (FF), and 0x20 (SPACE)
+            // are NOT control-character-reference errors; 0x0D (CR) IS a control-character-reference error.
+            val isControlError = codePoint == 0x0DL || (
+                ((codePoint in 0x01L..0x1FL) || (codePoint in 0x7FL..0x9FL)) &&
+                    codePoint != 0x09L && codePoint != 0x0AL && codePoint != 0x0CL
+                )
             return when {
+                codePoint == 0L -> CharReferenceResult(
+                    kind = CharReferenceKind.INVALID_NUMERIC,
+                    nextOffset = endOff,
+                    numericCodePoint = codePoint,
+                    decodedCodePoint = 0xFFFDL,
+                    numericErrorRuleId = "html_html_null_character_reference",
+                    numericIsHex = isHex,
+                    numericRawDigits = numText,
+                    missingSemicolon = missingSemi
+                )
                 codePoint > 0x10FFFFL -> CharReferenceResult(
                     kind = CharReferenceKind.INVALID_NUMERIC,
                     nextOffset = endOff,
                     numericCodePoint = codePoint,
+                    decodedCodePoint = 0xFFFDL,
                     numericErrorRuleId = "html_html_character_reference_outside_unicode_range",
                     numericIsHex = isHex,
-                    numericRawDigits = numText
+                    numericRawDigits = numText,
+                    missingSemicolon = missingSemi
                 )
-                codePoint == 0L ||
-                    (codePoint in 0x01L..0x08L) || codePoint == 0x0BL ||
-                    (codePoint in 0x0EL..0x1FL) || (codePoint in 0x7FL..0x9FL) -> CharReferenceResult(
+                codePoint in 0xD800L..0xDFFFL -> CharReferenceResult(
                     kind = CharReferenceKind.INVALID_NUMERIC,
                     nextOffset = endOff,
                     numericCodePoint = codePoint,
+                    decodedCodePoint = 0xFFFDL,
+                    numericErrorRuleId = "html_html_surrogate_character_reference",
+                    numericIsHex = isHex,
+                    numericRawDigits = numText,
+                    missingSemicolon = missingSemi
+                )
+                isUnicodeNoncharacter(codePoint) -> CharReferenceResult(
+                    kind = CharReferenceKind.INVALID_NUMERIC,
+                    nextOffset = endOff,
+                    numericCodePoint = codePoint,
+                    decodedCodePoint = codePoint,
+                    numericErrorRuleId = "html_html_noncharacter_character_reference",
+                    numericIsHex = isHex,
+                    numericRawDigits = numText,
+                    missingSemicolon = missingSemi
+                )
+                isControlError -> CharReferenceResult(
+                    kind = CharReferenceKind.INVALID_NUMERIC,
+                    nextOffset = endOff,
+                    numericCodePoint = codePoint,
+                    decodedCodePoint = WINDOWS_1252_REPLACEMENTS[codePoint] ?: codePoint,
                     numericErrorRuleId = "html_html_control_character_reference",
                     numericIsHex = isHex,
-                    numericRawDigits = numText
+                    numericRawDigits = numText,
+                    missingSemicolon = missingSemi
                 )
                 else -> CharReferenceResult(
                     kind = CharReferenceKind.VALID_NUMERIC,
                     nextOffset = endOff,
                     numericCodePoint = codePoint,
+                    decodedCodePoint = codePoint,
                     numericIsHex = isHex,
-                    numericRawDigits = numText
+                    numericRawDigits = numText,
+                    missingSemicolon = missingSemi
                 )
             }
         }
@@ -160,7 +243,8 @@ object HtmlDiagnosticDetector : LanguageDiagnosticDetector {
                     CharReferenceResult(
                         kind = CharReferenceKind.VALID_LEGACY,
                         nextOffset = afterLegacy,
-                        matchedName = legacyMatch
+                        matchedName = legacyMatch,
+                        missingSemicolon = true
                     )
                 }
             }
@@ -267,8 +351,21 @@ object HtmlDiagnosticDetector : LanguageDiagnosticDetector {
 
         fun scanCharReference(startOffset: Int, inAttribute: Boolean): Int {
             val res = resolveCharReference(content, startOffset, inAttribute)
+            if (res.missingSemicolon) {
+                val refText = content.substring(startOffset, res.nextOffset.coerceIn(startOffset, n))
+                emit(
+                    "html_html_missing_semicolon_after_character_reference",
+                    "HTML.missing-semicolon-after-character-reference ('$refText')",
+                    startOffset,
+                    res.nextOffset,
+                    "Lipsește ';' după referința de caracter HTML '$refText'.",
+                    "Missing ';' after HTML character reference '$refText'."
+                )
+            }
             when (res.kind) {
                 CharReferenceKind.INVALID_NUMERIC -> {
+                    val rawHex = (res.numericCodePoint ?: 0L).toString(16).uppercase().padStart(4, '0')
+                    val decHex = (res.decodedCodePoint ?: res.numericCodePoint ?: 0L).toString(16).uppercase().padStart(4, '0')
                     when (res.numericErrorRuleId) {
                         "html_html_absence_of_digits_in_numeric_character_reference" -> emit(
                             "html_html_absence_of_digits_in_numeric_character_reference",
@@ -278,23 +375,56 @@ object HtmlDiagnosticDetector : LanguageDiagnosticDetector {
                             "Referința numerică HTML nu conține cifre valide după '&#'.",
                             "Numeric character reference has no valid digits after '&#'."
                         )
+                        "html_html_null_character_reference" -> emit(
+                            "html_html_null_character_reference",
+                            "HTML.null-character-reference",
+                            startOffset,
+                            res.nextOffset,
+                            "Referință numerică HTML către caracterul NUL (U+0000); se decodează ca U+FFFD.",
+                            "HTML numeric character reference to NUL (U+0000); decoded as U+FFFD."
+                        )
+                        "html_html_surrogate_character_reference" -> emit(
+                            "html_html_surrogate_character_reference",
+                            "HTML.surrogate-character-reference (U+$rawHex)",
+                            startOffset,
+                            res.nextOffset,
+                            "Referință numerică HTML către un surrogate Unicode (U+$rawHex); se decodează ca U+FFFD.",
+                            "HTML numeric character reference to a Unicode surrogate (U+$rawHex); decoded as U+FFFD."
+                        )
+                        "html_html_noncharacter_character_reference" -> emit(
+                            "html_html_noncharacter_character_reference",
+                            "HTML.noncharacter-character-reference (U+$rawHex)",
+                            startOffset,
+                            res.nextOffset,
+                            "Referință numerică HTML către un noncaracter Unicode (U+$rawHex).",
+                            "HTML numeric character reference to a Unicode noncharacter (U+$rawHex)."
+                        )
                         "html_html_character_reference_outside_unicode_range" -> emit(
                             "html_html_character_reference_outside_unicode_range",
                             "HTML.character-reference-outside-unicode-range",
                             startOffset,
                             res.nextOffset,
-                            "Referința numerică '&#${if (res.numericIsHex) "x" else ""}${res.numericRawDigits};' depășește intervalul Unicode (0x10FFFF).",
-                            "Numeric character reference '&#${if (res.numericIsHex) "x" else ""}${res.numericRawDigits};' is outside Unicode range."
+                            "Referința numerică '&#${if (res.numericIsHex) "x" else ""}${res.numericRawDigits};' depășește intervalul Unicode (0x10FFFF); se decodează ca U+FFFD.",
+                            "Numeric character reference '&#${if (res.numericIsHex) "x" else ""}${res.numericRawDigits};' is outside Unicode range; decoded as U+FFFD."
                         )
                         "html_html_control_character_reference" -> {
-                            val hex = (res.numericCodePoint ?: 0L).toString(16).uppercase().padStart(4, '0')
+                            val mappedSuffixRo = if (res.decodedCodePoint != res.numericCodePoint) {
+                                " (mapat Windows-1252 → U+$decHex)"
+                            } else {
+                                ""
+                            }
+                            val mappedSuffixEn = if (res.decodedCodePoint != res.numericCodePoint) {
+                                " (Windows-1252 mapped → U+$decHex)"
+                            } else {
+                                ""
+                            }
                             emit(
                                 "html_html_control_character_reference",
-                                "HTML.control-character-reference",
+                                "HTML.control-character-reference (U+$rawHex)",
                                 startOffset,
                                 res.nextOffset,
-                                "Referință HTML către un caracter de control (U+$hex).",
-                                "HTML character reference resolves to a control character (U+$hex)."
+                                "Referință HTML către un caracter de control (U+$rawHex)$mappedSuffixRo.",
+                                "HTML character reference resolves to a control character (U+$rawHex)$mappedSuffixEn."
                             )
                         }
                     }

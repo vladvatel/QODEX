@@ -46,14 +46,14 @@ class QodexUpgradeVerificationTest {
     fun diagnosticCatalogHasAll1074EntriesAcross13GroupsAnd61ImplementedDetectors() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val entries = DiagnosticLibrary.ensureLoaded(context)
-        assertEquals(1074, entries.size)
-        assertEquals(51, entries.count { it.coverage == DiagnosticCoverage.PARSER_DIAGNOSTIC })
+        assertEquals(1078, entries.size)
+        assertEquals(55, entries.count { it.coverage == DiagnosticCoverage.PARSER_DIAGNOSTIC })
         assertEquals(1, entries.count { it.coverage == DiagnosticCoverage.LINT_DIAGNOSTIC })
         assertEquals(8, entries.count { it.coverage == DiagnosticCoverage.RUNTIME_DIAGNOSTIC })
         assertEquals(1, entries.count { it.coverage == DiagnosticCoverage.ACTIVE_DETECTOR })
         assertEquals(0, entries.count { it.coverage == DiagnosticCoverage.COMPILER_DIAGNOSTIC })
         assertEquals(1013, entries.count { it.coverage == DiagnosticCoverage.CATALOG_ONLY })
-        assertEquals(61, entries.count { it.coverage.isImplemented })
+        assertEquals(65, entries.count { it.coverage.isImplemented })
         assertEquals(entries.size, entries.map { it.ruleId }.toSet().size)
         assertEquals(entries.size, entries.map { it.originalIdentifier }.toSet().size)
 
@@ -75,7 +75,7 @@ class QodexUpgradeVerificationTest {
             "PHP" to 26,
             "PERL" to 51,
             "RUBY" to 29,
-            "HTML" to 29,
+            "HTML" to 33,
             "CSS" to 8,
             "JSON" to 16
         )

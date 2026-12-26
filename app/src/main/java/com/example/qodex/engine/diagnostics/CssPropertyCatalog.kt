@@ -4,13 +4,26 @@ import android.content.Context
 import java.io.File
 import java.io.InputStream
 
+enum class CssPropertyStatus(val raw: String) {
+    STANDARD("standard"),
+    NONSTANDARD("nonstandard"),
+    EXPERIMENTAL("experimental"),
+    OBSOLETE("obsolete");
+
+    companion object {
+        fun fromRaw(raw: String?): CssPropertyStatus? =
+            entries.firstOrNull { it.raw.equals(raw, ignoreCase = true) }
+    }
+}
+
 /**
- * Offline loader for the CSS property and at-rule descriptor catalog derived from
- * `mdn/data` (`css/properties.json`: 675 entries covering standard, experimental,
- * nonstandard, and obsolete properties; `css/at-rules.json`: 36 official descriptors).
+ * Offline loader for the CSS property and at-rule descriptor catalog derived from:
+ * - `mdn/data` (`css/properties.json`: 675 entries; `css/at-rules.json`: 36 official descriptors)
+ * - `@mdn/browser-compat-data` v8.1.14 (263 additional vendor-prefixed properties & aliases)
  *
- * Custom properties (`--*`) and vendor-prefixed properties (`-webkit-*`, `-moz-*`, etc.)
- * are handled separately by [CssDiagnosticDetector].
+ * Total: 938 offline properties retaining separate status (`standard`, `nonstandard`,
+ * `experimental`, `obsolete`) and provenance (`mdn/data` vs `mdn/bcd`).
+ * Custom properties (`--*`) remain permitted separately in [CssDiagnosticDetector].
  */
 object CssPropertyCatalog {
     private const val PROPERTIES_ASSET_PATH = "diagnostics/css_properties.txt"
@@ -18,6 +31,7 @@ object CssPropertyCatalog {
 
     data class CatalogData(
         val propertyStatuses: Map<String, String>,
+        val propertySources: Map<String, String>,
         val descriptorsByAtRule: Map<String, Set<String>>
     ) {
         val allProperties: Set<String> get() = propertyStatuses.keys
@@ -31,11 +45,12 @@ object CssPropertyCatalog {
         return synchronized(this) {
             cached?.let { return it }
             val loaded = runCatching {
-                val props = context.applicationContext.assets.open(PROPERTIES_ASSET_PATH).use(::parsePropertiesStream)
+                val (props, sources) = context.applicationContext.assets.open(PROPERTIES_ASSET_PATH)
+                    .use(::parsePropertiesWithSourcesStream)
                 val descs = runCatching {
                     context.applicationContext.assets.open(DESCRIPTORS_ASSET_PATH).use(::parseDescriptorsStream)
                 }.getOrDefault(emptyMap())
-                CatalogData(props, descs)
+                CatalogData(props, sources, descs)
             }.getOrNull() ?: loadFallback()
             cached = loaded
             loaded
@@ -61,23 +76,32 @@ object CssPropertyCatalog {
     fun statusOf(propertyNameLower: String): String? =
         get().propertyStatuses[propertyNameLower]
 
-    fun parsePropertiesStream(input: InputStream): Map<String, String> {
-        val map = LinkedHashMap<String, String>(1024)
+    fun statusEnumOf(propertyNameLower: String): CssPropertyStatus? =
+        CssPropertyStatus.fromRaw(statusOf(propertyNameLower))
+
+    fun sourceOf(propertyNameLower: String): String? =
+        get().propertySources[propertyNameLower]
+
+    fun parsePropertiesStream(input: InputStream): Map<String, String> =
+        parsePropertiesWithSourcesStream(input).first
+
+    fun parsePropertiesWithSourcesStream(input: InputStream): Pair<Map<String, String>, Map<String, String>> {
+        val statuses = LinkedHashMap<String, String>(1024)
+        val sources = LinkedHashMap<String, String>(1024)
         input.bufferedReader(Charsets.UTF_8).useLines { lines ->
             for (raw in lines) {
                 val line = raw.trim()
                 if (line.isEmpty() || line.startsWith("#")) continue
-                val tab = line.indexOf('\t')
-                if (tab > 0) {
-                    val prop = line.substring(0, tab).trim().lowercase()
-                    val status = line.substring(tab + 1).trim().lowercase()
-                    if (prop.isNotEmpty()) map[prop] = status
-                } else {
-                    map[line.lowercase()] = "standard"
-                }
+                val parts = line.split('\t')
+                val prop = parts[0].trim().lowercase()
+                if (prop.isEmpty()) continue
+                val status = parts.getOrNull(1)?.trim()?.lowercase()?.ifEmpty { "standard" } ?: "standard"
+                val source = parts.getOrNull(2)?.trim()?.ifEmpty { "mdn/data" } ?: "mdn/data"
+                statuses[prop] = status
+                sources[prop] = source
             }
         }
-        return map
+        return statuses to sources
     }
 
     fun parseDescriptorsStream(input: InputStream): Map<String, Set<String>> {
@@ -106,9 +130,11 @@ object CssPropertyCatalog {
     }
 
     private fun loadFallback(): CatalogData {
-        val props = loadStreamWithFallback(PROPERTIES_ASSET_PATH)?.use(::parsePropertiesStream) ?: emptyMap()
+        val (props, sources) = loadStreamWithFallback(PROPERTIES_ASSET_PATH)
+            ?.use(::parsePropertiesWithSourcesStream)
+            ?: (emptyMap<String, String>() to emptyMap())
         val descs = loadStreamWithFallback(DESCRIPTORS_ASSET_PATH)?.use(::parseDescriptorsStream) ?: emptyMap()
-        return CatalogData(props, descs)
+        return CatalogData(props, sources, descs)
     }
 
     private fun loadStreamWithFallback(assetPath: String): InputStream? {

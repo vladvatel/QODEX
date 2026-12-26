@@ -185,7 +185,8 @@ class DetectorFixesRegressionTest {
             semiIssues.none { it.ruleId == "html_html_unknown_named_character_reference" }
         )
 
-        // Validate EVERY SINGLE legacy semicolon-less entry (all 106)
+        // Validate EVERY SINGLE legacy semicolon-less entry (all 106):
+        // recognized (zero unknown-named-character-reference), and each reports missing-semicolon-after-character-reference.
         val legacyChunk = StringBuilder("<!DOCTYPE html><html><body><p>")
         for (entity in catalog.legacyEntities) {
             legacyChunk.append('&').append(entity).append(' ')
@@ -193,8 +194,13 @@ class DetectorFixesRegressionTest {
         legacyChunk.append("</p></body></html>")
         val legacyIssues = DiagnosticEngine.analyze("all_legacy.html", "all_legacy.html", legacyChunk.toString(), CodeLanguage.HTML)
         assertTrue(
-            "Expected ZERO errors across all 106 legacy HTML5 entities, got: ${legacyIssues.take(10)}",
+            "Expected ZERO unknown-named-character-reference across all 106 legacy HTML5 entities, got: ${legacyIssues.filter { it.ruleId == "html_html_unknown_named_character_reference" }.take(10)}",
             legacyIssues.none { it.ruleId == "html_html_unknown_named_character_reference" }
+        )
+        assertEquals(
+            "Expected missing-semicolon-after-character-reference for all 106 legacy HTML5 entities",
+            106,
+            legacyIssues.count { it.ruleId == "html_html_missing_semicolon_after_character_reference" }
         )
     }
 
@@ -206,9 +212,8 @@ class DetectorFixesRegressionTest {
               <head><title>R&D &amp; AT&T &CounterClockwiseContourIntegral;</title></head>
               <body>
                 <p>&amp; &copy; &Aacute; &aacute; &CounterClockwiseContourIntegral; &NotEqualTilde;</p>
-                <p>Legacy: &copy &amp &lt &gt &quot &reg</p>
-                <p>Numeric: &#169; &#xA9; &#169 &#xA9</p>
-                <a href="https://example.com/search?a=1&b=2&copy=2&reg_id=3&notit=4">Link</a>
+                <p>Numeric: &#169; &#xA9;</p>
+                <a href="https://example.com/search?a=1&b=2&copy=2&reg=3&notit=4">Link</a>
                 <!-- &FakeCommentEntity; -->
                 <script>const x = "&FakeScriptEntity;";</script>
                 <style>.a::before { content: "&FakeStyleEntity;"; }</style>
@@ -218,6 +223,22 @@ class DetectorFixesRegressionTest {
         """.trimIndent()
         val validIssues = DiagnosticEngine.analyze("valid_ent.html", "valid_ent.html", validHtml, CodeLanguage.HTML)
         assertTrue("Unexpected diagnostics on valid HTML entities: $validIssues", validIssues.isEmpty())
+
+        // Legacy semicolon-less named & numeric references MUST report missing-semicolon (not unknown-named).
+        // Includes &reg_id=3 because '_' is neither '=' nor ASCII alphanumeric under WHATWG §13.2.5.73.
+        val missingSemiHtml = """
+            <!DOCTYPE html>
+            <html>
+              <body>
+                <a href="https://example.com/search?a=1&reg_id=3&amp;ok=1">x</a>
+                <p>Legacy: &copy &amp &lt &gt &quot &reg</p>
+                <p>Numeric: &#169 &#xA9</p>
+              </body>
+            </html>
+        """.trimIndent()
+        val missingSemiIssues = DiagnosticEngine.analyze("missing_semi.html", "missing_semi.html", missingSemiHtml, CodeLanguage.HTML)
+        assertTrue(missingSemiIssues.none { it.ruleId == "html_html_unknown_named_character_reference" })
+        assertEquals(9, missingSemiIssues.count { it.ruleId == "html_html_missing_semicolon_after_character_reference" })
 
         // Case-sensitivity & nonexistent entities in text and attributes
         val badCases = listOf(
@@ -242,7 +263,7 @@ class DetectorFixesRegressionTest {
     @Test
     fun cssPropertyCatalogLoadsMdnDataAndAcceptsModernPropertiesAndTextWrap() {
         val catalog = CssPropertyCatalog.get()
-        assertEquals(675, catalog.propertyStatuses.size)
+        assertEquals(938, catalog.propertyStatuses.size)
         assertEquals(36, catalog.descriptorsByAtRule.values.sumOf { it.size })
         assertTrue(CssPropertyCatalog.isKnownProperty("text-wrap"))
 
