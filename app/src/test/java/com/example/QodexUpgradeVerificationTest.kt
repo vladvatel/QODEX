@@ -43,7 +43,7 @@ class QodexUpgradeVerificationTest {
     val composeTestRule = createComposeRule()
 
     @Test
-    fun diagnosticCatalogHasAll1074EntriesAcross13GroupsAnd61ImplementedDetectors() {
+    fun diagnosticCatalogHasAll1078EntriesAcross13GroupsAnd65ImplementedDetectors() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val entries = DiagnosticLibrary.ensureLoaded(context)
         assertEquals(1078, entries.size)
