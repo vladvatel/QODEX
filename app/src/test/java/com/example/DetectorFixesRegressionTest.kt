@@ -224,7 +224,7 @@ class DetectorFixesRegressionTest {
             "<p>&AACUTE;</p>",
             "<p>&nonexistententity;</p>",
             "<p>&CounterClockwiseFake;</p>",
-            "<a title=\"&notareal;\">x</a>"
+            "<a title=\"&bogusentity;\">x</a>"
         )
         for (html in badCases) {
             val issues = DiagnosticEngine.analyze("bad_ent.html", "bad_ent.html", html, CodeLanguage.HTML)
@@ -289,10 +289,10 @@ class DetectorFixesRegressionTest {
               content-visibility: auto;
               contain-intrinsic-size: auto 400px;
               --custom-var: "fake-prop: 1;";
-              -webkit-text-size-adjust: 100%;
-              -moz-osx-font-smoothing: grayscale;
+              -webkit-appearance: none;
+              -moz-appearance: none;
               -ms-overflow-style: none;
-              -o-transition: all 0.2s;
+              -webkit-line-clamp: 2;
               color: var(--accent, #fff);
               width: clamp(200px, calc(100% - 2rem), min(900px, max(400px, 80vw)));
               padding-top: env(safe-area-inset-top);

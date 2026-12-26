@@ -81,6 +81,7 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
     private const val RULE_INVALID_VALUE = "css_css_property_value_does_not_match_the_property_s_required_val_149a29"
 
     private val MISSING_SEMI_LINE_REGEX = Regex("""(?m)([a-zA-Z0-9_%)'"#\-]+)[ \t]*\r?\n[ \t]*([a-zA-Z_-][a-zA-Z0-9_-]*[ \t]*:)""")
+    private val PROPERTY_NAME_REGEX = Regex("""^-?[a-zA-Z][a-zA-Z0-9-]*$""")
     private val NUMBER_REGEX = Regex("""^-?\d+(\.\d+)?$""")
     private val INT_REGEX = Regex("""^-?\d+$""")
 
@@ -459,7 +460,6 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
                         val nextPropName = missingSemi?.groupValues?.getOrNull(2)?.trimEnd(':', ' ', '\t')?.lowercase()
                         val looksLikeNextDecl = nextPropName != null && (
                             nextPropName.startsWith("--") ||
-                                nextPropName.startsWith("-") ||
                                 CssPropertyCatalog.isKnownProperty(nextPropName) ||
                                 (atRuleContext != null && CssPropertyCatalog.isKnownDescriptorForAtRule(atRuleContext, nextPropName))
                             )
@@ -491,28 +491,43 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
                                 DiagnosticCoverage.PARSER_DIAGNOSTIC
                             )
                         } else {
-                            // Strictly skip custom properties (--*) and vendor prefixes (-webkit-*, etc.)
+                            // Keep custom properties (--*) permissive; validate full names of all other
+                            // properties including vendor-prefixed ones (-webkit-*, -moz-*, -ms-*, -o-*, etc.)
+                            // against CssPropertyCatalog without blindly trusting any prefix.
                             val propLower = propTrim.lowercase()
                             val isCustom = propLower.startsWith("--")
                             val isVendor = !isCustom && propLower.startsWith("-")
-                            if (!isCustom && !isVendor && Regex("^[a-zA-Z-]+$").matches(propLower)) {
+                            if (!isCustom && PROPERTY_NAME_REGEX.matches(propLower)) {
                                 val isAtDescriptor = atRuleContext != null &&
                                     CssPropertyCatalog.isKnownDescriptorForAtRule(atRuleContext, propLower)
-                                val isKnownProp = CssPropertyCatalog.isKnownProperty(propLower)
+                                // Any recognized catalog status (standard, nonstandard, experimental, obsolete)
+                                // is accepted as a known property; never reject solely for non-standard status.
+                                val isKnownProp = CssPropertyCatalog.statusOf(propLower) != null
                                 if (!isKnownProp && !isAtDescriptor) {
+                                    val msgRo = if (isVendor) {
+                                        "Proprietate CSS cu prefix de vendor necunoscută '$propLower' (avertisment static; poate fi scrisă greșit sau ignorată de browser)."
+                                    } else {
+                                        "Proprietate CSS necunoscută '$propLower' (avertisment static; poate fi ignorată de browser)."
+                                    }
+                                    val msgEn = if (isVendor) {
+                                        "Unknown vendor-prefixed CSS property '$propLower' (static lint warning; may be misspelled or discarded by browsers)."
+                                    } else {
+                                        "Unknown CSS property '$propLower' (static lint warning; may be discarded by browsers)."
+                                    }
                                     emit(
                                         RULE_UNKNOWN_PROPERTY,
                                         "CSS: Unknown or invalid property name ('$propLower')",
                                         propOffset,
                                         propOffset + propTrim.length,
-                                        "Proprietate CSS necunoscută '$propLower' (avertisment static; poate fi ignorată de browser).",
-                                        "Unknown CSS property '$propLower' (static lint warning; may be discarded by browsers).",
+                                        msgRo,
+                                        msgEn,
                                         IssueSeverity.WARNING,
                                         DiagnosticStage.STATIC_WARNING,
                                         null,
                                         DiagnosticCoverage.LINT_DIAGNOSTIC
                                     )
-                                } else if (isKnownProp && !isAtDescriptor) {
+                                } else if (isKnownProp && !isAtDescriptor && !isVendor) {
+                                    // Do not apply incomplete core value grammars to vendor-prefixed properties.
                                     validateCorePropertyValue(
                                         propLower = propLower,
                                         rawValue = valRaw,

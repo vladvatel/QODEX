@@ -20,6 +20,174 @@ object HtmlDiagnosticDetector : LanguageDiagnosticDetector {
 
     private val RAW_TEXT_TAGS = setOf("script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes")
 
+    internal enum class CharReferenceKind {
+        VALID_SEMICOLON,
+        VALID_LEGACY,
+        LITERAL_ATTRIBUTE_LEGACY_BLOCKED,
+        LITERAL_AMPERSAND,
+        UNKNOWN_NAMED_SEMICOLON,
+        VALID_NUMERIC,
+        INVALID_NUMERIC
+    }
+
+    internal data class CharReferenceResult(
+        val kind: CharReferenceKind,
+        val nextOffset: Int,
+        val matchedName: String? = null,
+        val numericCodePoint: Long? = null,
+        val numericErrorRuleId: String? = null,
+        val numericIsHex: Boolean = false,
+        val numericRawDigits: String? = null
+    )
+
+    /**
+     * Resolves a character reference starting at [startOffset] (pointing at '&')
+     * according to WHATWG HTML5 §13.2.5.72 / §13.2.5.73 rules, differentiating
+     * document text (`inAttribute = false`) from quoted/unquoted attribute values (`inAttribute = true`).
+     *
+     * Never consumes characters outside the recognized reference; blocked legacy prefixes
+     * inside attribute values and literal ampersands advance only past '&' (`startOffset + 1`).
+     */
+    internal fun resolveCharReference(
+        content: String,
+        startOffset: Int,
+        inAttribute: Boolean
+    ): CharReferenceResult {
+        val n = content.length
+        var p = startOffset + 1
+        if (p >= n) {
+            return CharReferenceResult(CharReferenceKind.LITERAL_AMPERSAND, n)
+        }
+
+        // Numeric character reference (decimal &#... or hex &#x... / &#X...)
+        if (content[p] == '#') {
+            p++
+            val isHex = p < n && (content[p] == 'x' || content[p] == 'X')
+            if (isHex) p++
+            val digitsStart = p
+            while (p < n) {
+                val c = content[p]
+                val ok = if (isHex) {
+                    c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
+                } else {
+                    c in '0'..'9'
+                }
+                if (!ok) break
+                p++
+            }
+            if (p == digitsStart) {
+                return CharReferenceResult(
+                    kind = CharReferenceKind.INVALID_NUMERIC,
+                    nextOffset = p.coerceAtMost(n),
+                    numericErrorRuleId = "html_html_absence_of_digits_in_numeric_character_reference",
+                    numericIsHex = isHex
+                )
+            }
+            val numText = content.substring(digitsStart, p)
+            val codePoint = runCatching {
+                numText.toLong(if (isHex) 16 else 10)
+            }.getOrDefault(Long.MAX_VALUE)
+            if (p < n && content[p] == ';') p++
+            val endOff = p.coerceAtMost(n)
+            return when {
+                codePoint > 0x10FFFFL -> CharReferenceResult(
+                    kind = CharReferenceKind.INVALID_NUMERIC,
+                    nextOffset = endOff,
+                    numericCodePoint = codePoint,
+                    numericErrorRuleId = "html_html_character_reference_outside_unicode_range",
+                    numericIsHex = isHex,
+                    numericRawDigits = numText
+                )
+                codePoint == 0L ||
+                    (codePoint in 0x01L..0x08L) || codePoint == 0x0BL ||
+                    (codePoint in 0x0EL..0x1FL) || (codePoint in 0x7FL..0x9FL) -> CharReferenceResult(
+                    kind = CharReferenceKind.INVALID_NUMERIC,
+                    nextOffset = endOff,
+                    numericCodePoint = codePoint,
+                    numericErrorRuleId = "html_html_control_character_reference",
+                    numericIsHex = isHex,
+                    numericRawDigits = numText
+                )
+                else -> CharReferenceResult(
+                    kind = CharReferenceKind.VALID_NUMERIC,
+                    nextOffset = endOff,
+                    numericCodePoint = codePoint,
+                    numericIsHex = isHex,
+                    numericRawDigits = numText
+                )
+            }
+        }
+
+        // Named character reference (WHATWG HTML5 §13.2.5.73) — strictly case-sensitive
+        val first = content[p]
+        if (first in 'a'..'z' || first in 'A'..'Z') {
+            val nameStart = p
+            while (p < n && (content[p] in 'a'..'z' || content[p] in 'A'..'Z' || content[p] in '0'..'9')) {
+                p++
+            }
+            val hasSemi = p < n && content[p] == ';'
+
+            // 1. Exact case-sensitive match against the 2,125 semicolon-terminated entries.
+            if (hasSemi) {
+                val fullName = content.substring(nameStart, p)
+                if (HtmlEntityCatalog.isKnownSemicolonEntity(fullName)) {
+                    return CharReferenceResult(
+                        kind = CharReferenceKind.VALID_SEMICOLON,
+                        nextOffset = p + 1,
+                        matchedName = fullName
+                    )
+                }
+            }
+
+            // 2. Longest-prefix match against the 106 legacy semicolon-less entries.
+            //    This must run even when a trailing ';' exists (e.g. "&notit;" matches prefix "not").
+            val legacyMatch = HtmlEntityCatalog.findLongestLegacyMatch(content, nameStart)
+            if (legacyMatch != null) {
+                val afterLegacy = nameStart + legacyMatch.length
+                val nextCh = if (afterLegacy < n) content[afterLegacy] else null
+                // WHATWG §13.2.5.73 attribute rule: if inside an attribute value and the matched
+                // prefix does NOT end with ';' and the next character is '=' or ASCII alphanumeric,
+                // keep the entire sequence literal (do NOT decode as a character reference).
+                val blockedInAttribute = inAttribute && nextCh != null &&
+                    (nextCh == '=' || nextCh in 'a'..'z' || nextCh in 'A'..'Z' || nextCh in '0'..'9')
+                return if (blockedInAttribute) {
+                    CharReferenceResult(
+                        kind = CharReferenceKind.LITERAL_ATTRIBUTE_LEGACY_BLOCKED,
+                        nextOffset = startOffset + 1,
+                        matchedName = legacyMatch
+                    )
+                } else {
+                    CharReferenceResult(
+                        kind = CharReferenceKind.VALID_LEGACY,
+                        nextOffset = afterLegacy,
+                        matchedName = legacyMatch
+                    )
+                }
+            }
+
+            // 3. No match in catalog: semicolon-terminated sequence is an unknown named reference.
+            if (hasSemi) {
+                val fullName = content.substring(nameStart, p)
+                return CharReferenceResult(
+                    kind = CharReferenceKind.UNKNOWN_NAMED_SEMICOLON,
+                    nextOffset = p + 1,
+                    matchedName = fullName
+                )
+            }
+
+            // 4. Ambiguous ampersand without ';' (e.g. URL query param ?a=1&b=2 or prose "R&D").
+            return CharReferenceResult(
+                kind = CharReferenceKind.LITERAL_AMPERSAND,
+                nextOffset = startOffset + 1
+            )
+        }
+
+        return CharReferenceResult(
+            kind = CharReferenceKind.LITERAL_AMPERSAND,
+            nextOffset = startOffset + 1
+        )
+    }
+
     override fun detect(input: DiagnosticInput): List<DiagnosticIssue> {
         val content = input.content
         val n = content.length
@@ -98,108 +266,57 @@ object HtmlDiagnosticDetector : LanguageDiagnosticDetector {
         }
 
         fun scanCharReference(startOffset: Int, inAttribute: Boolean): Int {
-            // startOffset points at '&'
-            var p = startOffset + 1
-            if (p >= n) return p
-            if (content[p] == '#') {
-                p++
-                val isHex = p < n && (content[p] == 'x' || content[p] == 'X')
-                if (isHex) p++
-                val digitsStart = p
-                while (p < n) {
-                    val c = content[p]
-                    val ok = if (isHex) {
-                        c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
-                    } else {
-                        c in '0'..'9'
-                    }
-                    if (!ok) break
-                    p++
-                }
-                if (p == digitsStart) {
-                    emit(
-                        "html_html_absence_of_digits_in_numeric_character_reference",
-                        "HTML.absence-of-digits-in-numeric-character-reference",
-                        startOffset,
-                        p.coerceAtMost(n),
-                        "Referința numerică HTML nu conține cifre valide după '&#'.",
-                        "Numeric character reference has no valid digits after '&#'."
-                    )
-                    return p
-                }
-                val numText = content.substring(digitsStart, p)
-                val codePoint = runCatching {
-                    numText.toLong(if (isHex) 16 else 10)
-                }.getOrDefault(Long.MAX_VALUE)
-                if (p < n && content[p] == ';') p++
-                if (codePoint > 0x10FFFFL) {
-                    emit(
-                        "html_html_character_reference_outside_unicode_range",
-                        "HTML.character-reference-outside-unicode-range",
-                        startOffset,
-                        p.coerceAtMost(n),
-                        "Referința numerică '&#${if (isHex) "x" else ""}$numText;' depășește intervalul Unicode (0x10FFFF).",
-                        "Numeric character reference '&#${if (isHex) "x" else ""}$numText;' is outside Unicode range."
-                    )
-                } else if (
-                    codePoint == 0L ||
-                    (codePoint in 0x01L..0x08L) || codePoint == 0x0BL ||
-                    (codePoint in 0x0EL..0x1FL) || (codePoint in 0x7FL..0x9FL)
-                ) {
-                    emit(
-                        "html_html_control_character_reference",
-                        "HTML.control-character-reference",
-                        startOffset,
-                        p.coerceAtMost(n),
-                        "Referință HTML către un caracter de control (U+${codePoint.toString(16).uppercase().padStart(4, '0')}).",
-                        "HTML character reference resolves to a control character (U+${codePoint.toString(16).uppercase().padStart(4, '0')})."
-                    )
-                }
-                return p
-            }
-
-            // Named character reference (WHATWG HTML5 §13.2.5.73) — strictly case-sensitive
-            val first = content[p]
-            if (first in 'a'..'z' || first in 'A'..'Z') {
-                val nameStart = p
-                while (p < n && (content[p] in 'a'..'z' || content[p] in 'A'..'Z' || content[p] in '0'..'9')) {
-                    p++
-                }
-                val hasSemi = p < n && content[p] == ';'
-                if (hasSemi) {
-                    val name = content.substring(nameStart, p)
-                    p++
-                    // Semicolon-terminated references must match an exact case-sensitive entry
-                    // from the complete 2,125 semicolon-terminated WHATWG HTML5 catalog.
-                    if (!HtmlEntityCatalog.isKnownSemicolonEntity(name)) {
-                        emit(
-                            "html_html_unknown_named_character_reference",
-                            "HTML.unknown-named-character-reference ('&$name;')",
+            val res = resolveCharReference(content, startOffset, inAttribute)
+            when (res.kind) {
+                CharReferenceKind.INVALID_NUMERIC -> {
+                    when (res.numericErrorRuleId) {
+                        "html_html_absence_of_digits_in_numeric_character_reference" -> emit(
+                            "html_html_absence_of_digits_in_numeric_character_reference",
+                            "HTML.absence-of-digits-in-numeric-character-reference",
                             startOffset,
-                            p,
-                            "Referință de caracter HTML necunoscută '&$name;'.",
-                            "Unknown named HTML character reference '&$name;'."
+                            res.nextOffset,
+                            "Referința numerică HTML nu conține cifre valide după '&#'.",
+                            "Numeric character reference has no valid digits after '&#'."
                         )
+                        "html_html_character_reference_outside_unicode_range" -> emit(
+                            "html_html_character_reference_outside_unicode_range",
+                            "HTML.character-reference-outside-unicode-range",
+                            startOffset,
+                            res.nextOffset,
+                            "Referința numerică '&#${if (res.numericIsHex) "x" else ""}${res.numericRawDigits};' depășește intervalul Unicode (0x10FFFF).",
+                            "Numeric character reference '&#${if (res.numericIsHex) "x" else ""}${res.numericRawDigits};' is outside Unicode range."
+                        )
+                        "html_html_control_character_reference" -> {
+                            val hex = (res.numericCodePoint ?: 0L).toString(16).uppercase().padStart(4, '0')
+                            emit(
+                                "html_html_control_character_reference",
+                                "HTML.control-character-reference",
+                                startOffset,
+                                res.nextOffset,
+                                "Referință HTML către un caracter de control (U+$hex).",
+                                "HTML character reference resolves to a control character (U+$hex)."
+                            )
+                        }
                     }
-                    return p
                 }
-
-                // Semicolon-less form: apply WHATWG longest-prefix match against the 106 legacy entries.
-                val legacyMatch = HtmlEntityCatalog.findLongestLegacyMatch(content, nameStart)
-                if (legacyMatch != null) {
-                    val afterLegacy = nameStart + legacyMatch.length
-                    val nextCh = if (afterLegacy < n) content[afterLegacy] else null
-                    // Per WHATWG §13.2.5.73: inside attribute values, a legacy semicolon-less
-                    // reference followed by ASCII alphanumeric or '=' stays literal (e.g. ?a=1&copy=2);
-                    // either way it must not trigger unknown-named-character-reference.
-                    return afterLegacy
+                CharReferenceKind.UNKNOWN_NAMED_SEMICOLON -> {
+                    val name = res.matchedName.orEmpty()
+                    emit(
+                        "html_html_unknown_named_character_reference",
+                        "HTML.unknown-named-character-reference ('&$name;')",
+                        startOffset,
+                        res.nextOffset,
+                        "Referință de caracter HTML necunoscută '&$name;'.",
+                        "Unknown named HTML character reference '&$name;'."
+                    )
                 }
-
-                // Ambiguous ampersand without ';' (e.g. URL query param ?a=1&b=2 or prose "R&D"):
-                // do not report unknown-named-character-reference false positives.
-                return p
+                CharReferenceKind.VALID_SEMICOLON,
+                CharReferenceKind.VALID_LEGACY,
+                CharReferenceKind.LITERAL_ATTRIBUTE_LEGACY_BLOCKED,
+                CharReferenceKind.LITERAL_AMPERSAND,
+                CharReferenceKind.VALID_NUMERIC -> Unit
             }
-            return p
+            return res.nextOffset
         }
 
         fun scanDoctype(startOffset: Int): Int {

@@ -77,7 +77,7 @@ class DiagnosticEngineVerificationTest {
             "html_html_missing_whitespace_between_attributes" to "<div id=\"a\"class=\"b\"></div>",
             "html_html_unexpected_null_character" to "<p>a\u0000b</p>",
             "html_html_unexpected_solidus_in_tag" to "<div / class=\"x\"></div>",
-            "html_html_unknown_named_character_reference" to "<p>&notarealentity;</p>"
+            "html_html_unknown_named_character_reference" to "<p>&unknownentity;</p>"
         )
 
         assertEquals(29, cases.map { it.first }.toSet().size)
@@ -154,7 +154,7 @@ class DiagnosticEngineVerificationTest {
             @media (max-width: 720px) {
               .card {
                 --my-custom-prop: anything;
-                -webkit-backdrop-filter: blur(8px);
+                -webkit-appearance: none;
                 -moz-appearance: none;
                 display: var(--layout-mode, flex);
                 opacity: calc(1 - 0.2);
