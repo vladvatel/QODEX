@@ -167,7 +167,7 @@ fun QodexIntelligenceChatScreen(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Model selector (exact planned identities & backing model names)
+                // Model selector (commercial display identities only in public UI)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -177,7 +177,7 @@ fun QodexIntelligenceChatScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = if (isRo) "Modele planificate" else "Planned models",
+                        text = if (isRo) "Modele disponibile" else "Models",
                         style = MaterialTheme.typography.labelLarge,
                         color = palette.lineNumberText
                     )
@@ -209,7 +209,7 @@ fun QodexIntelligenceChatScreen(
                                         color = if (canInteract) palette.editorText else palette.lineNumberText
                                     )
                                     Text(
-                                        text = "${model.plannedBackingModel} • ${if (isRo) model.descriptionRo else model.descriptionEn}",
+                                        text = if (isRo) model.descriptionRo else model.descriptionEn,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = palette.lineNumberText
                                     )
@@ -287,9 +287,9 @@ fun QodexIntelligenceChatScreen(
                         )
                         Text(
                             text = if (isRo)
-                                "Configurări lipsă: endpoint securizat server-side și credențiale API pentru Claude Haiku 5.5 (QODEX Intelligence 1.1 Coder Pro) și GPT-6 Luna (QODEX Intelligence 1.3 Coder Flash). Nu sunt generate răspunsuri simulate."
+                                "Configurări lipsă: endpoint securizat server-side și credențiale API pentru QODEX Intelligence 1.1 Coder Pro și QODEX Intelligence 1.3 Coder Flash. Nu sunt generate răspunsuri simulate."
                             else
-                                "Missing configuration: secure server-side endpoint and API credentials for Claude Haiku 5.5 (QODEX Intelligence 1.1 Coder Pro) and GPT-6 Luna (QODEX Intelligence 1.3 Coder Flash). No simulated responses are generated.",
+                                "Missing configuration: secure server-side endpoint and API credentials for QODEX Intelligence 1.1 Coder Pro and QODEX Intelligence 1.3 Coder Flash. No simulated responses are generated.",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.editorText
                         )

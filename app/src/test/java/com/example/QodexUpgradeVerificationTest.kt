@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.example.qodex.data.ProjectFileRepository
 import com.example.qodex.engine.DiagnosticCoverage
@@ -279,6 +280,11 @@ class QodexUpgradeVerificationTest {
         assertEquals("QODEX Intelligence 1.3 Coder Flash", IntelligenceModelOption.CODER_FLASH.displayIdentity)
         assertEquals("GPT-6 Luna", IntelligenceModelOption.CODER_FLASH.plannedBackingModel)
 
+        composeTestRule.onNodeWithText("QODEX Intelligence 1.1 Coder Pro").assertIsDisplayed()
+        composeTestRule.onNodeWithText("QODEX Intelligence 1.3 Coder Flash").assertIsDisplayed()
+        assertEquals(0, composeTestRule.onAllNodes(androidx.compose.ui.test.hasText("Claude Haiku 5.5", substring = true)).fetchSemanticsNodes().size)
+        assertEquals(0, composeTestRule.onAllNodes(androidx.compose.ui.test.hasText("GPT-6 Luna", substring = true)).fetchSemanticsNodes().size)
+
         composeTestRule.onNodeWithTag("intelligence_pro_lock_banner").assertIsDisplayed()
         composeTestRule.onNodeWithTag("intelligence_message_input").assertIsNotEnabled()
         composeTestRule.onNodeWithTag("intelligence_send_button").assertIsNotEnabled()
@@ -301,5 +307,9 @@ class QodexUpgradeVerificationTest {
 
         composeTestRule.onNodeWithTag("premium_required_reason_banner").assertIsDisplayed()
         composeTestRule.onNodeWithTag("hero_tier_card_pro").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hero_purchase_button").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("PLĂTEȘTE · 69,99 RON").assertIsDisplayed()
+        assertEquals(0, composeTestRule.onAllNodes(androidx.compose.ui.test.hasText("Claude Haiku 5.5", substring = true)).fetchSemanticsNodes().size)
+        assertEquals(0, composeTestRule.onAllNodes(androidx.compose.ui.test.hasText("GPT-6 Luna", substring = true)).fetchSemanticsNodes().size)
     }
 }

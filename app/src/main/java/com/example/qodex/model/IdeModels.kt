@@ -273,13 +273,13 @@ object PremiumPricingCatalog {
             subscriptionProductId = "qodex_start_sub",
             lifetimeProductId = "qodex_start_lifetime",
             benefitsRo = listOf(
-                "Fără reclame Native Advanced",
+                "Fără reclame în aplicație",
                 "Organizare locală completă a proiectelor și fișierelor",
                 "Import și export ZIP offline",
                 "Bibliotecă offline cu 1.074 de diagnostice și ghid fix"
             ),
             benefitsEn = listOf(
-                "Removes all Native Advanced ads",
+                "Ad-free experience across the app",
                 "Full local project and file organization",
                 "Offline ZIP import and export",
                 "Offline library with 1,074 diagnostics and fixed guide"
@@ -325,15 +325,13 @@ object PremiumPricingCatalog {
                 "Tot ce include planul Go",
                 "Analiză statică asincronă pe întregul proiect",
                 "Previzualizare Web izolată (HTML/CSS/JS) și execuție JS locală",
-                "Arhivare locală și gestionare sigură a proiectelor",
-                "Prioritate la funcțiile noi offline pentru editor"
+                "Arhivare locală și gestionare sigură a proiectelor"
             ),
             benefitsEn = listOf(
                 "Everything in Go",
                 "Async full-project static code analysis",
                 "Isolated Web preview (HTML/CSS/JS) and local JS execution",
-                "Local project archiving and safe path management",
-                "Priority access to upcoming offline editor tools"
+                "Local project archiving and safe path management"
             )
         ),
         QodexTierCatalogSpec(
@@ -350,15 +348,15 @@ object PremiumPricingCatalog {
             unlocksProIntelligence = true,
             benefitsRo = listOf(
                 "Tot ce include planul Plus",
-                "Acces la ecranul conversațional QODEX Intelligence Pro",
-                "Modele planificate: QODEX Intelligence 1.1 Coder Pro (Claude Haiku 5.5) și 1.3 Coder Flash (GPT-6 Luna)",
-                "Activarea răspunsurilor remote depinde de configurarea serverelor API"
+                "Acces la ecranul conversațional QODEX Intelligence",
+                "QODEX Intelligence 1.1 Coder Pro",
+                "QODEX Intelligence 1.3 Coder Flash"
             ),
             benefitsEn = listOf(
                 "Everything in Plus",
-                "Access to the QODEX Intelligence Pro conversational screen",
-                "Planned models: QODEX Intelligence 1.1 Coder Pro (Claude Haiku 5.5) and 1.3 Coder Flash (GPT-6 Luna)",
-                "Remote responses require configured API endpoints"
+                "Access to the QODEX Intelligence conversational screen",
+                "QODEX Intelligence 1.1 Coder Pro",
+                "QODEX Intelligence 1.3 Coder Flash"
             )
         )
     )
@@ -401,4 +399,26 @@ object PremiumPricingCatalog {
 
     fun defaultTier(): QodexTierCatalogSpec =
         tierById(DEFAULT_DISPLAY_TIER_ID) ?: tiers.first()
+
+    fun priceFor(tier: QodexTierCatalogSpec, cycleId: String): String = when (cycleId.lowercase()) {
+        "annual" -> tier.annualPrice
+        "lifetime" -> tier.lifetimePrice
+        else -> tier.monthlyPrice
+    }
+
+    fun periodLabel(cycleId: String, appLanguage: AppLanguage): String = when (cycleId.lowercase()) {
+        "annual" -> if (appLanguage == AppLanguage.RO) "anual" else "annual"
+        "lifetime" -> if (appLanguage == AppLanguage.RO) "plată definitivă" else "one-time payment"
+        else -> if (appLanguage == AppLanguage.RO) "lunar" else "monthly"
+    }
+
+    fun purchaseButtonLabel(tier: QodexTierCatalogSpec, cycleId: String, appLanguage: AppLanguage): String {
+        val price = priceFor(tier, cycleId)
+        return if (appLanguage == AppLanguage.RO) "PLĂTEȘTE · $price" else "PAY · $price"
+    }
+
+    fun purchaseButtonLabel(tierId: String, cycleId: String, appLanguage: AppLanguage): String {
+        val tier = tierById(tierId) ?: defaultTier()
+        return purchaseButtonLabel(tier, cycleId, appLanguage)
+    }
 }

@@ -204,9 +204,9 @@ fun PremiumScreen(
                             Text(
                                 text = if (normalizedRequired == "pro") {
                                     if (isRo)
-                                        "Ecranul conversațional QODEX Intelligence necesită planul QODEX Pro confirmat prin Google Play Billing."
+                                        "Ecranul conversațional QODEX Intelligence necesită planul QODEX Pro."
                                     else
-                                        "The QODEX Intelligence conversational screen requires QODEX Pro confirmed via Google Play Billing."
+                                        "The QODEX Intelligence conversational screen requires the QODEX Pro plan."
                                 } else {
                                     if (isRo)
                                         "Această funcție necesită planul QODEX ${defaultHeroTier.name}."
@@ -215,30 +215,6 @@ fun PremiumScreen(
                                 },
                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                                 color = palette.editorText,
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
-                    }
-                }
-
-                // Billing availability notice
-                if (!isBillingConfigured) {
-                    item {
-                        Surface(
-                            color = palette.panelSurface,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, palette.warningColor, RoundedCornerShape(12.dp))
-                                .testTag("billing_unconfigured_notice")
-                        ) {
-                            Text(
-                                text = if (isRo)
-                                    "Achizițiile vor fi activate după configurarea Google Play Billing."
-                                else
-                                    "Purchases will be enabled once Google Play Billing is configured.",
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = palette.warningColor,
                                 modifier = Modifier.padding(12.dp)
                             )
                         }
@@ -262,11 +238,13 @@ fun PremiumScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(Icons.Default.Check, contentDescription = null, tint = PremiumGold)
+                                val activeCycleId = activePlanId?.substringAfterLast('_', "monthly") ?: "monthly"
+                                val activePeriodLabel = PremiumPricingCatalog.periodLabel(activeCycleId, appLanguage)
                                 Text(
                                     text = if (isRo)
-                                        "Plan curent activ: QODEX ${activeTier?.name ?: activeTierId} ($activePlanId)"
+                                        "Plan curent activ: QODEX ${activeTier?.name ?: activeTierId} ($activePeriodLabel)"
                                     else
-                                        "Active plan: QODEX ${activeTier?.name ?: activeTierId} ($activePlanId)",
+                                        "Active plan: QODEX ${activeTier?.name ?: activeTierId} ($activePeriodLabel)",
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                                     color = palette.editorText
                                 )
@@ -289,7 +267,7 @@ fun PremiumScreen(
                             isCurrentTier = activeTierId == tier.tierId,
                             isBillingConfigured = isBillingConfigured,
                             isPurchaseInProgress = isPurchaseInProgress,
-                            onPurchase = { planKey -> onSelectPlan(planKey) }
+                            onPurchase = { _ -> /* Inert in working build */ }
                         )
                     }
 
@@ -367,7 +345,7 @@ fun PremiumScreen(
                                 selectedTierId = tier.tierId
                                 expandedTierId = if (isExpanded) "" else tier.tierId
                             },
-                            onPurchase = { planKey -> onSelectPlan(planKey) }
+                            onPurchase = { _ -> /* Inert in working build */ }
                         )
                     }
                 }
@@ -402,9 +380,9 @@ fun PremiumScreen(
                 item {
                     Text(
                         text = if (isRo)
-                            "Abonamentele se reînnoiesc automat prin Google Play și pot fi anulate oricând din secțiunea Abonamente. Niciun beneficiu fictiv sau cotă AI inventată nu este inclusă în această ofertă."
+                            "Abonamentele se reînnoiesc automat și pot fi anulate oricând din Google Play — Abonamente. Prețurile afișate sunt exprimate în RON."
                         else
-                            "Subscriptions renew automatically via Google Play and can be cancelled anytime in Play Subscriptions. No fictional features or invented AI quotas are claimed.",
+                            "Subscriptions renew automatically and can be cancelled anytime in Google Play — Subscriptions. Displayed prices are in RON.",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.lineNumberText
                     )
@@ -430,12 +408,7 @@ private fun HeroTierCard(
     val palette = LocalEditorPalette.current
     val isRo = appLanguage == AppLanguage.RO
     val planKey = "${tier.tierId}_$selectedCycle"
-    val isAvailable = isBillingConfigured && planKey in availablePlanKeys
-    val displayPrice = when (selectedCycle) {
-        "annual" -> "${planPrices[planKey] ?: tier.annualPrice}${if (isRo) "/an" else "/year"} (${tier.annualDiscountLabel})"
-        "lifetime" -> planPrices[planKey] ?: tier.lifetimePrice
-        else -> "${planPrices[planKey] ?: tier.monthlyPrice}${if (isRo) "/lună" else "/month"}"
-    }
+    val buttonLabel = PremiumPricingCatalog.purchaseButtonLabel(tier, selectedCycle, appLanguage)
 
     Column(
         modifier = Modifier
@@ -463,11 +436,11 @@ private fun HeroTierCard(
             }
         }
 
-        // Cycle chips showing all 3 exact prices
+        // Cycle rows showing all 3 exact centralized prices and period labels
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             CycleOptionRow(
                 label = if (isRo) "Lunar" else "Monthly",
-                price = planPrices["${tier.tierId}_monthly"] ?: tier.monthlyPrice,
+                price = PremiumPricingCatalog.priceFor(tier, "monthly"),
                 suffix = if (isRo) "/lună" else "/month",
                 badge = null,
                 selected = selectedCycle == "monthly",
@@ -476,7 +449,7 @@ private fun HeroTierCard(
             )
             CycleOptionRow(
                 label = if (isRo) "Anual" else "Annual",
-                price = planPrices["${tier.tierId}_annual"] ?: tier.annualPrice,
+                price = PremiumPricingCatalog.priceFor(tier, "annual"),
                 suffix = if (isRo) "/an" else "/year",
                 badge = tier.annualDiscountLabel,
                 selected = selectedCycle == "annual",
@@ -484,10 +457,10 @@ private fun HeroTierCard(
                 testTag = "hero_cycle_annual"
             )
             CycleOptionRow(
-                label = "Lifetime",
-                price = planPrices["${tier.tierId}_lifetime"] ?: tier.lifetimePrice,
+                label = if (isRo) "Plată definitivă" else "One-time payment",
+                price = PremiumPricingCatalog.priceFor(tier, "lifetime"),
                 suffix = "",
-                badge = if (isRo) "Plată unică" else "One-time",
+                badge = "Lifetime",
                 selected = selectedCycle == "lifetime",
                 onClick = { onSelectCycle("lifetime") },
                 testTag = "hero_cycle_lifetime"
@@ -508,8 +481,8 @@ private fun HeroTierCard(
         }
 
         Button(
-            onClick = { onPurchase(planKey) },
-            enabled = isAvailable && !isPurchaseInProgress && !isCurrentTier,
+            onClick = { /* Inert in working build: do not trigger Billing or grant entitlements */ },
+            enabled = !isCurrentTier,
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (tier.isRecommended) PremiumGold else palette.accent,
                 contentColor = if (tier.isRecommended) Color.Black else Color.White
@@ -519,11 +492,12 @@ private fun HeroTierCard(
                 .testTag("hero_purchase_button")
         ) {
             Text(
-                when {
-                    isCurrentTier -> if (isRo) "Plan curent activ" else "Active plan"
-                    !isAvailable -> if (isRo) "Indisponibil (Billing neconfigurat)" else "Unavailable (Billing unconfigured)"
-                    else -> if (isRo) "Continuă • $displayPrice" else "Continue • $displayPrice"
-                }
+                text = if (isCurrentTier) {
+                    if (isRo) "Plan curent activ" else "Active plan"
+                } else {
+                    buttonLabel
+                },
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
             )
         }
     }
@@ -590,12 +564,12 @@ private fun AccordionTierCard(
                     if (isCurrent) {
                         BadgeChip(text = if (isRo) "CURENT" else "CURRENT", bg = palette.accent, fg = Color.White)
                     }
-                    if (!isBillingConfigured && !isCurrent) {
-                        BadgeChip(text = if (isRo) "INDISPONIBIL" else "UNAVAILABLE", bg = palette.panelSurface, fg = palette.lineNumberText)
-                    }
                 }
                 Text(
-                    text = "${tier.monthlyPrice}${if (isRo) "/lună" else "/month"} • ${tier.annualPrice}${if (isRo) "/an" else "/year"} (${tier.annualDiscountLabel}) • ${tier.lifetimePrice}",
+                    text = if (isRo)
+                        "${tier.monthlyPrice} lunar • ${tier.annualPrice} anual (${tier.annualDiscountLabel}) • ${tier.lifetimePrice} plată definitivă"
+                    else
+                        "${tier.monthlyPrice} monthly • ${tier.annualPrice} annual (${tier.annualDiscountLabel}) • ${tier.lifetimePrice} one-time",
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.lineNumberText
                 )
@@ -624,18 +598,34 @@ private fun AccordionTierCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.lineNumberText
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        "monthly" to (if (isRo) "Lunar" else "Monthly"),
-                        "annual" to (if (isRo) "Anual ${tier.annualDiscountLabel}" else "Annual ${tier.annualDiscountLabel}"),
-                        "lifetime" to "Lifetime"
-                    ).forEach { (cycleId, label) ->
-                        FilterChip(
-                            selected = selectedCycle == cycleId,
-                            onClick = { onSelectCycle(cycleId) },
-                            label = { Text(label, maxLines = 1) }
-                        )
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CycleOptionRow(
+                        label = if (isRo) "Lunar" else "Monthly",
+                        price = PremiumPricingCatalog.priceFor(tier, "monthly"),
+                        suffix = if (isRo) "/lună" else "/month",
+                        badge = null,
+                        selected = selectedCycle == "monthly",
+                        onClick = { onSelectCycle("monthly") },
+                        testTag = "comparator_${tier.tierId}_cycle_monthly"
+                    )
+                    CycleOptionRow(
+                        label = if (isRo) "Anual" else "Annual",
+                        price = PremiumPricingCatalog.priceFor(tier, "annual"),
+                        suffix = if (isRo) "/an" else "/year",
+                        badge = tier.annualDiscountLabel,
+                        selected = selectedCycle == "annual",
+                        onClick = { onSelectCycle("annual") },
+                        testTag = "comparator_${tier.tierId}_cycle_annual"
+                    )
+                    CycleOptionRow(
+                        label = if (isRo) "Plată definitivă" else "One-time payment",
+                        price = PremiumPricingCatalog.priceFor(tier, "lifetime"),
+                        suffix = "",
+                        badge = "Lifetime",
+                        selected = selectedCycle == "lifetime",
+                        onClick = { onSelectCycle("lifetime") },
+                        testTag = "comparator_${tier.tierId}_cycle_lifetime"
+                    )
                 }
                 val benefits = if (isRo) tier.benefitsRo else tier.benefitsEn
                 benefits.forEach { benefit ->
@@ -647,9 +637,10 @@ private fun AccordionTierCard(
                         Text(benefit, style = MaterialTheme.typography.bodySmall, color = palette.editorText)
                     }
                 }
+                val buttonLabel = PremiumPricingCatalog.purchaseButtonLabel(tier, selectedCycle, appLanguage)
                 Button(
-                    onClick = { onPurchase(planKey) },
-                    enabled = isAvailable && !isPurchaseInProgress && !isCurrent,
+                    onClick = { /* Inert in working build: do not trigger Billing or grant entitlements */ },
+                    enabled = !isCurrent,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (tier.isRecommended) PremiumGold else palette.accent,
                         contentColor = if (tier.isRecommended) Color.Black else Color.White
@@ -658,17 +649,13 @@ private fun AccordionTierCard(
                         .fillMaxWidth()
                         .testTag("comparator_purchase_${tier.tierId}")
                 ) {
-                    val priceText = planPrices[planKey] ?: when (selectedCycle) {
-                        "annual" -> tier.annualPrice
-                        "lifetime" -> tier.lifetimePrice
-                        else -> tier.monthlyPrice
-                    }
                     Text(
-                        when {
-                            isCurrent -> if (isRo) "Plan curent" else "Current plan"
-                            !isAvailable -> if (isRo) "Achiziție indisponibilă (Play neconfigurat)" else "Unavailable (Play not configured)"
-                            else -> if (isRo) "Alege ${tier.name} • $priceText" else "Choose ${tier.name} • $priceText"
-                        }
+                        text = if (isCurrent) {
+                            if (isRo) "Plan curent" else "Current plan"
+                        } else {
+                            buttonLabel
+                        },
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                     )
                 }
             }

@@ -362,10 +362,8 @@ fun QodexApp(
                         isBillingConfigured = billingState.areProductsConfigured,
                         isPurchaseInProgress = billingState.isPurchaseInProgress,
                         requiredPlanId = requiredPlanId,
-                        onSelectPlan = { planKey ->
-                            if (activity != null) {
-                                viewModel.purchasePlan(activity, planKey)
-                            }
+                        onSelectPlan = { _ ->
+                            // Working build: purchase buttons are intentionally inert until Play Billing is activated.
                         },
                         onRestorePurchases = viewModel::restorePurchases,
                         onManageSubscriptions = {

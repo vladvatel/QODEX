@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.example.qodex.data.SettingsRepository
@@ -159,8 +160,38 @@ class AuditFixesPart9MonetizationTest {
     }
 
     @Test
-    fun premiumScreenDefaultsToPlusHeroExpandsComparatorAndDisablesWhenUnconfigured() {
+    fun all12PurchaseButtonLabelsMatchCentralizedCatalogExactly() {
+        val expected = mapOf(
+            ("start" to "monthly") to "PLĂTEȘTE · 15,99 RON",
+            ("start" to "annual") to "PLĂTEȘTE · 164,99 RON",
+            ("start" to "lifetime") to "PLĂTEȘTE · 924,99 RON",
+            ("go" to "monthly") to "PLĂTEȘTE · 25,99 RON",
+            ("go" to "annual") to "PLĂTEȘTE · 249,99 RON",
+            ("go" to "lifetime") to "PLĂTEȘTE · 1.399,99 RON",
+            ("plus" to "monthly") to "PLĂTEȘTE · 39,99 RON",
+            ("plus" to "annual") to "PLĂTEȘTE · 384,99 RON",
+            ("plus" to "lifetime") to "PLĂTEȘTE · 2.154,99 RON",
+            ("pro" to "monthly") to "PLĂTEȘTE · 69,99 RON",
+            ("pro" to "annual") to "PLĂTEȘTE · 629,99 RON",
+            ("pro" to "lifetime") to "PLĂTEȘTE · 3.524,99 RON"
+        )
+        assertEquals(12, expected.size)
+        for ((key, label) in expected) {
+            assertEquals(
+                label,
+                com.example.qodex.model.PremiumPricingCatalog.purchaseButtonLabel(
+                    key.first,
+                    key.second,
+                    AppLanguage.RO
+                )
+            )
+        }
+    }
+
+    @Test
+    fun premiumScreenShowsCommercialComparatorWithInertPayButtonsAndNoDeveloperWarnings() {
         var restoreClicked = false
+        var purchaseCalls = 0
 
         composeTestRule.setContent {
             QodexTheme(appLanguage = AppLanguage.RO, isPremium = false) {
@@ -168,6 +199,7 @@ class AuditFixesPart9MonetizationTest {
                     appLanguage = AppLanguage.RO,
                     isPremium = false,
                     isBillingConfigured = false,
+                    onSelectPlan = { purchaseCalls++ },
                     onRestorePurchases = { restoreClicked = true },
                     onBack = {}
                 )
@@ -176,22 +208,38 @@ class AuditFixesPart9MonetizationTest {
 
         val listNode = composeTestRule.onNode(hasScrollAction())
         composeTestRule.onNodeWithTag("hero_tier_card_plus").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("hero_purchase_button").assertIsNotEnabled()
-        listNode.performScrollToNode(hasTestTag("billing_unconfigured_notice"))
-        composeTestRule.onNodeWithTag("billing_unconfigured_notice").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Achizițiile vor fi activate după configurarea Google Play Billing.")
-            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hero_purchase_button").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("PLĂTEȘTE · 39,99 RON").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hero_purchase_button").performClick()
+        assertEquals(0, purchaseCalls)
+
+        composeTestRule.onNodeWithTag("hero_cycle_annual").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("hero_purchase_button").performScrollTo()
+        composeTestRule.onNodeWithText("PLĂTEȘTE · 384,99 RON").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hero_cycle_lifetime").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("hero_purchase_button").performScrollTo()
+        composeTestRule.onNodeWithText("PLĂTEȘTE · 2.154,99 RON").assertIsDisplayed()
+
+        // No developer/config warnings displayed in commercial comparator
+        assertEquals(0, composeTestRule.onAllNodes(hasTestTag("billing_unconfigured_notice")).fetchSemanticsNodes().size)
 
         listNode.performScrollToNode(hasTestTag("view_all_plans_button"))
-        composeTestRule.onNodeWithTag("view_all_plans_button").performClick()
+        composeTestRule.onNodeWithTag("view_all_plans_button").performScrollTo().performClick()
 
         for (tierId in listOf("start", "go", "plus", "pro")) {
             listNode.performScrollToNode(hasTestTag("comparator_tier_$tierId"))
             composeTestRule.onNodeWithTag("comparator_tier_$tierId").assertIsDisplayed()
         }
 
+        // Expand Pro tier in comparator so its purchase button is visible and clickable
+        listNode.performScrollToNode(hasTestTag("comparator_tier_pro"))
+        composeTestRule.onNodeWithTag("comparator_tier_pro").performScrollTo().performClick()
+        listNode.performScrollToNode(hasTestTag("comparator_purchase_pro"))
+        composeTestRule.onNodeWithTag("comparator_purchase_pro").performScrollTo().performClick()
+        assertEquals(0, purchaseCalls)
+
         listNode.performScrollToNode(hasTestTag("premium_restore_button"))
-        composeTestRule.onNodeWithTag("premium_restore_button").performClick()
+        composeTestRule.onNodeWithTag("premium_restore_button").performScrollTo().performClick()
         assertTrue(restoreClicked)
     }
 }
