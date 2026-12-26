@@ -382,13 +382,13 @@ object PremiumPricingCatalog {
             unlocksProIntelligence = true,
             benefitsRo = listOf(
                 "Tot ce include planul Plus",
-                "Acces la ecranul conversațional QODEX Intelligence",
+                "Acces complet la QODEX Intelligence",
                 "QODEX Intelligence 1.1 Coder Pro",
                 "QODEX Intelligence 1.3 Coder Flash"
             ),
             benefitsEn = listOf(
                 "Everything in Plus",
-                "Access to the QODEX Intelligence conversational screen",
+                "Full access to QODEX Intelligence",
                 "QODEX Intelligence 1.1 Coder Pro",
                 "QODEX Intelligence 1.3 Coder Flash"
             )

@@ -339,7 +339,15 @@ fun QodexApp(
                         onApplyQuickFix = { issue -> viewModel.applyQuickFix(issue) },
                         onPrepareDebug = viewModel::prepareDebugSession,
                         onDebugAction = viewModel::triggerDebuggerStep,
-                        onContinueDebug = { viewModel.triggerDebuggerStep("Continue") }
+                        onContinueDebug = { viewModel.triggerDebuggerStep("Continue") },
+                        intelligenceState = intelligenceState,
+                        onSelectIntelligenceModel = viewModel::selectIntelligenceModel,
+                        onSelectIntelligenceAuto = {},
+                        onUpdateIntelligenceDraft = viewModel::updateIntelligenceDraft,
+                        onSendIntelligenceMessage = viewModel::sendIntelligenceMessage,
+                        onOpenProUpgrade = {
+                            navController.navigate(QodexRoutes.premiumRoute(requiredPlanId = "pro"))
+                        }
                     )
                 }
 

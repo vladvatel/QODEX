@@ -278,6 +278,7 @@ class QodexUpgradeVerificationTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h891dp")
     fun intelligenceScreenShowsProLockAndExactModelIdentitiesAndUnconfiguredState() {
         var upgradeClicked = false
         composeTestRule.setContent {

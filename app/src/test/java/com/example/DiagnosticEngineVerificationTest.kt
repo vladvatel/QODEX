@@ -300,10 +300,11 @@ class DiagnosticEngineVerificationTest {
         composeTestRule.onNodeWithText("Eroare de parsare").assertIsDisplayed()
         composeTestRule.onNodeWithText("config.json:1:8").assertIsDisplayed()
 
-        // 6-part offline QODEX Guide dialog
+        // Full-width conversational QODEX Guide view with discrete offline source attribution
         composeTestRule.onNodeWithTag("explain_issue_button_json_trailing_comma_object").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("QODEX Guide (Offline)").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("offline_guide_source_label").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Sursă: biblioteca offline QODEX Guide").assertIsDisplayed()
         composeTestRule.onNodeWithText("Ce înseamnă problema?").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("De ce apare?").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Exemplu incorect").performScrollTo().assertIsDisplayed()

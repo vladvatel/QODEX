@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SouthEast
 import androidx.compose.material.icons.filled.Stop
@@ -66,8 +65,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.qodex.engine.DiagnosticCoverage
-import com.example.qodex.engine.DiagnosticGuideEntry
 import com.example.qodex.engine.DiagnosticLibrary
 import com.example.qodex.model.AppLanguage
 import com.example.qodex.model.DebuggerState
@@ -97,7 +94,13 @@ fun ProblemsAndDebuggerScreen(
     onApplyQuickFix: (DiagnosticIssue) -> Unit = {},
     onPrepareDebug: () -> Unit,
     onDebugAction: (String) -> Unit,
-    onContinueDebug: () -> Unit = { onDebugAction("Continue") }
+    onContinueDebug: () -> Unit = { onDebugAction("Continue") },
+    intelligenceState: IntelligenceChatUiState = IntelligenceChatUiState(),
+    onSelectIntelligenceModel: (IntelligenceModelOption) -> Unit = {},
+    onSelectIntelligenceAuto: () -> Unit = {},
+    onUpdateIntelligenceDraft: (String) -> Unit = {},
+    onSendIntelligenceMessage: () -> Unit = {},
+    onOpenProUpgrade: () -> Unit = {}
 ) {
     val palette = LocalEditorPalette.current
     val strings = LocalQodexStrings.current
@@ -150,7 +153,13 @@ fun ProblemsAndDebuggerScreen(
                     isPremium = isPremium,
                     canRequestAds = canRequestAds,
                     onJumpToIssue = onJumpToIssue,
-                    onApplyQuickFix = onApplyQuickFix
+                    onApplyQuickFix = onApplyQuickFix,
+                    intelligenceState = intelligenceState,
+                    onSelectIntelligenceModel = onSelectIntelligenceModel,
+                    onSelectIntelligenceAuto = onSelectIntelligenceAuto,
+                    onUpdateIntelligenceDraft = onUpdateIntelligenceDraft,
+                    onSendIntelligenceMessage = onSendIntelligenceMessage,
+                    onOpenProUpgrade = onOpenProUpgrade
                 )
             } else {
                 DebuggerSection(
@@ -177,7 +186,13 @@ private fun ProblemsSection(
     isPremium: Boolean,
     canRequestAds: Boolean,
     onJumpToIssue: (relativePath: String, line: Int) -> Unit,
-    onApplyQuickFix: (DiagnosticIssue) -> Unit
+    onApplyQuickFix: (DiagnosticIssue) -> Unit,
+    intelligenceState: IntelligenceChatUiState,
+    onSelectIntelligenceModel: (IntelligenceModelOption) -> Unit,
+    onSelectIntelligenceAuto: () -> Unit,
+    onUpdateIntelligenceDraft: (String) -> Unit,
+    onSendIntelligenceMessage: () -> Unit,
+    onOpenProUpgrade: () -> Unit
 ) {
     val palette = LocalEditorPalette.current
     val strings = LocalQodexStrings.current
@@ -383,17 +398,29 @@ private fun ProblemsSection(
     }
 
     explainedIssue?.let { issue ->
-        val guide = DiagnosticLibrary.findByRuleId(issue.guideId ?: issue.ruleId)
-            ?: issue.originalMessage?.let { DiagnosticLibrary.findByOriginalIdentifier(it) }
-        OfflineDiagnosticGuideDialog(
+        DiagnosticExplanationConversationDialog(
             issue = issue,
-            guide = guide,
             appLanguage = appLanguage,
+            intelligenceState = intelligenceState,
             onOpenQuickFix = issue.quickFix?.let {
                 {
                     explainedIssue = null
                     quickFixIssue = issue
                 }
+            },
+            onJumpToCode = issue.line?.let { line ->
+                {
+                    explainedIssue = null
+                    onJumpToIssue(issue.relativePath, line)
+                }
+            },
+            onSelectModel = onSelectIntelligenceModel,
+            onSelectAuto = onSelectIntelligenceAuto,
+            onDraftChange = onUpdateIntelligenceDraft,
+            onSendMessage = onSendIntelligenceMessage,
+            onOpenProUpgrade = {
+                explainedIssue = null
+                onOpenProUpgrade()
             },
             onDismiss = { explainedIssue = null }
         )
@@ -499,129 +526,6 @@ private fun QuickFixPreviewDialog(
         dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.testTag("quick_fix_cancel_button")) {
                 Text(if (isRo) "Anulează" else "Cancel")
-            }
-        }
-    )
-}
-
-/**
- * Fixed 6-part editorial bubble-style offline guide (NO free-text input, NO AI claims, NO network).
- */
-@Composable
-private fun OfflineDiagnosticGuideDialog(
-    issue: DiagnosticIssue,
-    guide: DiagnosticGuideEntry?,
-    appLanguage: AppLanguage,
-    onOpenQuickFix: (() -> Unit)? = null,
-    onDismiss: () -> Unit
-) {
-    val palette = LocalEditorPalette.current
-    val strings = LocalQodexStrings.current
-    val isRo = appLanguage == AppLanguage.RO
-    val coverage = guide?.coverage ?: DiagnosticCoverage.fromRaw(issue.coverageTag)
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = palette.panelBackground,
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(Icons.Default.MenuBook, contentDescription = null, tint = palette.accent)
-                Column {
-                    Text(
-                        text = if (isRo) "QODEX Guide (Offline)" else "QODEX Guide (Offline)",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.editorText
-                    )
-                    Text(
-                        text = if (isRo)
-                            "Bibliotecă locală fixă (${DiagnosticLibrary.totalLoadedCount()} intrări) — zero rețea, nu este AI generativ"
-                        else
-                            "Fixed local library (${DiagnosticLibrary.totalLoadedCount()} entries) — zero network, not generative AI",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.lineNumberText
-                    )
-                }
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                GuideBubble(
-                    label = if (isRo) "Identificator original" else "Original identifier",
-                    text = guide?.originalIdentifier ?: issue.originalMessage ?: issue.ruleId ?: "—",
-                    monospace = true
-                )
-                GuideBubble(
-                    label = if (isRo) "Ce înseamnă problema?" else "What does this mean?",
-                    text = when {
-                        guide != null -> if (isRo) guide.explanationRo else guide.explanationEn
-                        else -> if (isRo) issue.messageRo else issue.messageEn
-                    }
-                )
-                if (guide != null) {
-                    val cause = if (isRo) guide.causeRo else guide.causeEn
-                    if (cause.isNotBlank()) {
-                        GuideBubble(
-                            label = if (isRo) "De ce apare?" else "Why does it happen?",
-                            text = cause
-                        )
-                    }
-                    if (guide.badExample.isNotBlank()) {
-                        GuideBubble(
-                            label = if (isRo) "Exemplu incorect" else "Incorrect example",
-                            text = guide.badExample,
-                            monospace = true
-                        )
-                    }
-                    if (guide.goodExample.isNotBlank()) {
-                        GuideBubble(
-                            label = if (isRo) "Exemplu corect" else "Correct example",
-                            text = guide.goodExample,
-                            monospace = true
-                        )
-                    }
-                    val guidance = if (isRo) guide.guidanceRo else guide.guidanceEn
-                    if (guidance.isNotBlank()) {
-                        GuideBubble(
-                            label = if (isRo) "Cum o rezolvi?" else "How to fix it?",
-                            text = guidance
-                        )
-                    }
-                    val verification = if (isRo) guide.verificationRo else guide.verificationEn
-                    if (verification.isNotBlank()) {
-                        GuideBubble(
-                            label = if (isRo) "Verificare" else "Verification",
-                            text = verification
-                        )
-                    }
-                }
-                Text(
-                    text = if (isRo) "Statut: ${coverage.labelRo}" else "Status: ${coverage.labelEn}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.accent
-                )
-            }
-        },
-        dismissButton = if (onOpenQuickFix != null) {
-            {
-                OutlinedButton(
-                    onClick = onOpenQuickFix,
-                    modifier = Modifier.testTag("offline_guide_quick_fix_button")
-                ) {
-                    Text(if (isRo) "Previzualizează repararea" else "Preview fix")
-                }
-            }
-        } else null,
-        confirmButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.testTag("offline_guide_close_button")) {
-                Text(strings.close)
             }
         }
     )
