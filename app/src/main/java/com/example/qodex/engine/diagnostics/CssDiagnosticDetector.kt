@@ -35,66 +35,6 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
     )
     private val KNOWN_AT_RULES_STATEMENT_ONLY = setOf("import", "charset", "namespace")
 
-    private val STANDARD_CSS_PROPERTIES: Set<String> = setOf(
-        "accent-color", "align-content", "align-items", "align-self", "all", "animation",
-        "animation-delay", "animation-direction", "animation-duration", "animation-fill-mode",
-        "animation-iteration-count", "animation-name", "animation-play-state", "animation-timing-function",
-        "appearance", "aspect-ratio", "backdrop-filter", "backface-visibility", "background",
-        "background-attachment", "background-blend-mode", "background-clip", "background-color",
-        "background-image", "background-origin", "background-position", "background-repeat",
-        "background-size", "block-size", "border", "border-block", "border-block-color",
-        "border-block-end", "border-block-start", "border-block-style", "border-block-width",
-        "border-bottom", "border-bottom-color", "border-bottom-left-radius", "border-bottom-right-radius",
-        "border-bottom-style", "border-bottom-width", "border-collapse", "border-color",
-        "border-end-end-radius", "border-end-start-radius", "border-image", "border-inline",
-        "border-inline-color", "border-inline-end", "border-inline-start", "border-inline-style",
-        "border-inline-width", "border-left", "border-left-color", "border-left-style", "border-left-width",
-        "border-radius", "border-right", "border-right-color", "border-right-style", "border-right-width",
-        "border-spacing", "border-start-end-radius", "border-start-start-radius", "border-style",
-        "border-top", "border-top-color", "border-top-left-radius", "border-top-right-radius",
-        "border-top-style", "border-top-width", "border-width", "bottom", "box-decoration-break",
-        "box-shadow", "box-sizing", "break-after", "break-before", "break-inside", "caption-side",
-        "caret-color", "clear", "clip", "clip-path", "color", "color-scheme", "column-count",
-        "column-fill", "column-gap", "column-rule", "column-span", "column-width", "columns",
-        "contain", "container", "container-name", "container-type", "content", "counter-increment",
-        "counter-reset", "counter-set", "cursor", "direction", "display", "empty-cells", "fill",
-        "filter", "flex", "flex-basis", "flex-direction", "flex-flow", "flex-grow", "flex-shrink",
-        "flex-wrap", "float", "font", "font-family", "font-feature-settings", "font-kerning",
-        "font-optical-sizing", "font-size", "font-size-adjust", "font-stretch", "font-style",
-        "font-synthesis", "font-variant", "font-variant-numeric", "font-variation-settings",
-        "font-weight", "forced-color-adjust", "gap", "grid", "grid-area", "grid-auto-columns",
-        "grid-auto-flow", "grid-auto-rows", "grid-column", "grid-column-end", "grid-column-gap",
-        "grid-column-start", "grid-gap", "grid-row", "grid-row-end", "grid-row-gap", "grid-row-start",
-        "grid-template", "grid-template-areas", "grid-template-columns", "grid-template-rows", "height",
-        "hyphens", "image-rendering", "initial-value", "inherits", "inline-size", "inset",
-        "inset-block", "inset-inline", "isolation", "justify-content", "justify-items", "justify-self",
-        "left", "letter-spacing", "line-break", "line-height", "list-style", "list-style-image",
-        "list-style-position", "list-style-type", "margin", "margin-block", "margin-block-end",
-        "margin-block-start", "margin-bottom", "margin-inline", "margin-inline-end",
-        "margin-inline-start", "margin-left", "margin-right", "margin-top", "mask", "max-block-size",
-        "max-height", "max-inline-size", "max-width", "min-block-size", "min-height", "min-inline-size",
-        "min-width", "mix-blend-mode", "object-fit", "object-position", "opacity", "order", "orphans",
-        "outline", "outline-color", "outline-offset", "outline-style", "outline-width", "overflow",
-        "overflow-anchor", "overflow-wrap", "overflow-x", "overflow-y", "overscroll-behavior",
-        "padding", "padding-block", "padding-block-end", "padding-block-start", "padding-bottom",
-        "padding-inline", "padding-inline-end", "padding-inline-start", "padding-left",
-        "padding-right", "padding-top", "page-break-after", "page-break-before", "page-break-inside",
-        "paint-order", "perspective", "perspective-origin", "place-content", "place-items", "place-self",
-        "pointer-events", "position", "quotes", "resize", "right", "rotate", "row-gap", "scale",
-        "scroll-behavior", "scroll-margin", "scroll-padding", "scroll-snap-align", "scroll-snap-type",
-        "scrollbar-color", "scrollbar-gutter", "scrollbar-width", "src", "stroke", "stroke-dasharray",
-        "stroke-dashoffset", "stroke-linecap", "stroke-linejoin", "stroke-width", "syntax", "tab-size",
-        "table-layout", "text-align", "text-align-last", "text-decoration", "text-decoration-color",
-        "text-decoration-line", "text-decoration-style", "text-decoration-thickness", "text-indent",
-        "text-justify", "text-overflow", "text-rendering", "text-shadow", "text-transform",
-        "text-underline-offset", "top", "touch-action", "transform", "transform-origin",
-        "transform-style", "transition", "transition-delay", "transition-duration",
-        "transition-property", "transition-timing-function", "translate", "unicode-bidi",
-        "unicode-range", "user-select", "vertical-align", "visibility", "white-space", "widows",
-        "width", "will-change", "word-break", "word-spacing", "word-wrap", "writing-mode", "z-index",
-        "zoom"
-    )
-
     private val ENUM_VALUE_GRAMMARS: Map<String, Set<String>> = mapOf(
         "display" to setOf(
             "none", "block", "inline", "inline-block", "flex", "inline-flex", "grid", "inline-grid",
@@ -107,6 +47,8 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
         "overflow-x" to setOf("visible", "hidden", "clip", "scroll", "auto"),
         "overflow-y" to setOf("visible", "hidden", "clip", "scroll", "auto"),
         "text-align" to setOf("left", "right", "center", "justify", "start", "end", "match-parent"),
+        "text-wrap-mode" to setOf("wrap", "nowrap"),
+        "text-wrap-style" to setOf("auto", "balance", "stable", "pretty"),
         "flex-direction" to setOf("row", "row-reverse", "column", "column-reverse"),
         "flex-wrap" to setOf("nowrap", "wrap", "wrap-reverse"),
         "box-sizing" to setOf("content-box", "border-box"),
@@ -117,6 +59,10 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
             "painted", "fill", "stroke", "all"
         )
     )
+
+    private val TEXT_WRAP_MODES = setOf("wrap", "nowrap")
+    private val TEXT_WRAP_STYLES = setOf("auto", "balance", "stable", "pretty")
+    private val TEXT_WRAP_ALL_KEYWORDS = TEXT_WRAP_MODES + TEXT_WRAP_STYLES
 
     private val CSS_WIDE_KEYWORDS = setOf("inherit", "initial", "unset", "revert", "revert-layer")
 
@@ -152,7 +98,8 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
             msgEn: String,
             severity: IssueSeverity = IssueSeverity.ERROR,
             stage: DiagnosticStage = DiagnosticStage.PARSE_ERROR,
-            quickFix: DiagnosticQuickFix? = null
+            quickFix: DiagnosticQuickFix? = null,
+            coverage: DiagnosticCoverage = DiagnosticCoverage.PARSER_DIAGNOSTIC
         ) {
             val guide = DiagnosticLibrary.findByRuleId(ruleId)
             val safeOff = offset.coerceIn(0, content.length)
@@ -174,7 +121,7 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
                     stage = stage,
                     ruleId = ruleId,
                     guideId = ruleId,
-                    coverageTag = DiagnosticCoverage.PARSER_DIAGNOSTIC.raw,
+                    coverageTag = coverage.raw,
                     titleRo = guide?.titleRo ?: msgRo,
                     titleEn = guide?.titleEn ?: msgEn,
                     originalMessage = identifier,
@@ -302,7 +249,8 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
             }
 
             // Skip declaration scanning inside wrapper at-rules that hold nested rules
-            val isAtWrapper = trimmedHeader.startsWith("@") && extractAtRuleName(trimmedHeader) in KNOWN_AT_RULES_BLOCK
+            val currentAtRule = if (trimmedHeader.startsWith("@")) extractAtRuleName(trimmedHeader) else null
+            val isAtWrapper = currentAtRule != null && currentAtRule in KNOWN_AT_RULES_BLOCK
             if (!isAtWrapper && !hasNestedBlock) {
                 validateDeclarations(
                     content = content,
@@ -310,6 +258,7 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
                     contentHash = input.contentHash,
                     bodyStart = block.openBrace + 1,
                     bodyEnd = block.closeBrace,
+                    atRuleContext = currentAtRule,
                     emit = ::emit
                 )
             }
@@ -417,7 +366,7 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
         masked: String,
         block: BlockSpan,
         headerOffset: Int,
-        emit: (String, String, Int, Int, String, String, IssueSeverity, DiagnosticStage, DiagnosticQuickFix?) -> Unit
+        emit: (String, String, Int, Int, String, String, IssueSeverity, DiagnosticStage, DiagnosticQuickFix?, DiagnosticCoverage) -> Unit
     ) {
         val body = content.substring(block.openBrace + 1, block.closeBrace)
         val syntaxRegex = Regex("""(?i)\bsyntax\s*:\s*([^;}\r\n]+)""")
@@ -432,7 +381,8 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
                 "@property rule is missing the required 'syntax' descriptor.",
                 IssueSeverity.ERROR,
                 DiagnosticStage.PARSE_ERROR,
-                null
+                null,
+                DiagnosticCoverage.PARSER_DIAGNOSTIC
             )
             return
         }
@@ -461,7 +411,8 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
                 "Invalid @property 'syntax' descriptor value: '$rawVal' (expected quoted syntax like \"<color>\").",
                 IssueSeverity.ERROR,
                 DiagnosticStage.PARSE_ERROR,
-                null
+                null,
+                DiagnosticCoverage.PARSER_DIAGNOSTIC
             )
         }
     }
@@ -472,7 +423,8 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
         contentHash: String,
         bodyStart: Int,
         bodyEnd: Int,
-        emit: (String, String, Int, Int, String, String, IssueSeverity, DiagnosticStage, DiagnosticQuickFix?) -> Unit
+        atRuleContext: String?,
+        emit: (String, String, Int, Int, String, String, IssueSeverity, DiagnosticStage, DiagnosticQuickFix?, DiagnosticCoverage) -> Unit
     ) {
         val maskedBody = masked.substring(bodyStart, bodyEnd)
         val rawBody = content.substring(bodyStart, bodyEnd)
@@ -505,8 +457,12 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
                         // Detect missing semicolon across lines within the same declaration chunk
                         val missingSemi = MISSING_SEMI_LINE_REGEX.find(valRaw)
                         val nextPropName = missingSemi?.groupValues?.getOrNull(2)?.trimEnd(':', ' ', '\t')?.lowercase()
-                        val looksLikeNextDecl = nextPropName != null &&
-                            (nextPropName.startsWith("--") || nextPropName.startsWith("-") || nextPropName in STANDARD_CSS_PROPERTIES)
+                        val looksLikeNextDecl = nextPropName != null && (
+                            nextPropName.startsWith("--") ||
+                                nextPropName.startsWith("-") ||
+                                CssPropertyCatalog.isKnownProperty(nextPropName) ||
+                                (atRuleContext != null && CssPropertyCatalog.isKnownDescriptorForAtRule(atRuleContext, nextPropName))
+                            )
 
                         if (missingSemi != null && looksLikeNextDecl && !valRaw.contains("url(", ignoreCase = true)) {
                             val prevTokenEnd = valOffset + missingSemi.groups[1]!!.range.last + 1
@@ -531,7 +487,8 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
                                 "Missing ';' between '$propTrim' and '$nextPropName' declarations.",
                                 IssueSeverity.ERROR,
                                 DiagnosticStage.PARSE_ERROR,
-                                fix
+                                fix,
+                                DiagnosticCoverage.PARSER_DIAGNOSTIC
                             )
                         } else {
                             // Strictly skip custom properties (--*) and vendor prefixes (-webkit-*, etc.)
@@ -539,19 +496,23 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
                             val isCustom = propLower.startsWith("--")
                             val isVendor = !isCustom && propLower.startsWith("-")
                             if (!isCustom && !isVendor && Regex("^[a-zA-Z-]+$").matches(propLower)) {
-                                if (propLower !in STANDARD_CSS_PROPERTIES) {
+                                val isAtDescriptor = atRuleContext != null &&
+                                    CssPropertyCatalog.isKnownDescriptorForAtRule(atRuleContext, propLower)
+                                val isKnownProp = CssPropertyCatalog.isKnownProperty(propLower)
+                                if (!isKnownProp && !isAtDescriptor) {
                                     emit(
                                         RULE_UNKNOWN_PROPERTY,
                                         "CSS: Unknown or invalid property name ('$propLower')",
                                         propOffset,
                                         propOffset + propTrim.length,
-                                        "Proprietate CSS necunoscută '$propLower' (poate fi ignorată de browser).",
-                                        "Unknown CSS property '$propLower' (may be discarded by browsers).",
+                                        "Proprietate CSS necunoscută '$propLower' (avertisment static; poate fi ignorată de browser).",
+                                        "Unknown CSS property '$propLower' (static lint warning; may be discarded by browsers).",
                                         IssueSeverity.WARNING,
                                         DiagnosticStage.STATIC_WARNING,
-                                        null
+                                        null,
+                                        DiagnosticCoverage.LINT_DIAGNOSTIC
                                     )
-                                } else {
+                                } else if (isKnownProp && !isAtDescriptor) {
                                     validateCorePropertyValue(
                                         propLower = propLower,
                                         rawValue = valRaw,
@@ -572,7 +533,7 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
         propLower: String,
         rawValue: String,
         valOffset: Int,
-        emit: (String, String, Int, Int, String, String, IssueSeverity, DiagnosticStage, DiagnosticQuickFix?) -> Unit
+        emit: (String, String, Int, Int, String, String, IssueSeverity, DiagnosticStage, DiagnosticQuickFix?, DiagnosticCoverage) -> Unit
     ) {
         val cleaned = rawValue
             .replace(Regex("""!important\s*$""", RegexOption.IGNORE_CASE), "")
@@ -588,6 +549,31 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
             return
         }
 
+        if (propLower == "text-wrap") {
+            val tokens = cleaned.split(Regex("""\s+""")).filter { it.isNotEmpty() }
+            val valid = when (tokens.size) {
+                1 -> tokens[0] in TEXT_WRAP_ALL_KEYWORDS
+                2 -> (tokens[0] in TEXT_WRAP_MODES && tokens[1] in TEXT_WRAP_STYLES) ||
+                    (tokens[1] in TEXT_WRAP_MODES && tokens[0] in TEXT_WRAP_STYLES)
+                else -> false
+            }
+            if (!valid) {
+                emit(
+                    RULE_INVALID_VALUE,
+                    "CSS: Property value does not match 'text-wrap' grammar ('$cleaned')",
+                    valOffset,
+                    valOffset + rawValue.length,
+                    "Valoarea '$cleaned' nu este validă pentru proprietatea 'text-wrap' (wrap, nowrap, auto, balance, stable, pretty).",
+                    "Value '$cleaned' is invalid for CSS property 'text-wrap' (wrap, nowrap, auto, balance, stable, pretty).",
+                    IssueSeverity.ERROR,
+                    DiagnosticStage.PARSE_ERROR,
+                    null,
+                    DiagnosticCoverage.PARSER_DIAGNOSTIC
+                )
+            }
+            return
+        }
+
         val allowed = ENUM_VALUE_GRAMMARS[propLower]
         if (allowed != null && cleaned !in allowed) {
             emit(
@@ -599,7 +585,8 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
                 "Value '$cleaned' is invalid for CSS property '$propLower'.",
                 IssueSeverity.ERROR,
                 DiagnosticStage.PARSE_ERROR,
-                null
+                null,
+                DiagnosticCoverage.PARSER_DIAGNOSTIC
             )
             return
         }
@@ -621,7 +608,8 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
                         "CSS 'opacity' must be between 0 and 1 (or 0%–100%), got '$cleaned'.",
                         IssueSeverity.ERROR,
                         DiagnosticStage.PARSE_ERROR,
-                        null
+                        null,
+                        DiagnosticCoverage.PARSER_DIAGNOSTIC
                     )
                 }
             }
@@ -636,7 +624,8 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
                         "CSS 'z-index' must be an integer or 'auto', got '$cleaned'.",
                         IssueSeverity.ERROR,
                         DiagnosticStage.PARSE_ERROR,
-                        null
+                        null,
+                        DiagnosticCoverage.PARSER_DIAGNOSTIC
                     )
                 }
             }
@@ -653,7 +642,8 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
                         "Invalid CSS 'font-weight' value: '$cleaned' (expected normal, bold, or 1–1000).",
                         IssueSeverity.ERROR,
                         DiagnosticStage.PARSE_ERROR,
-                        null
+                        null,
+                        DiagnosticCoverage.PARSER_DIAGNOSTIC
                     )
                 }
             }
@@ -663,7 +653,7 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
     private fun scanTopLevelStatementAtRules(
         masked: String,
         blockRanges: List<Pair<Int, Int>>,
-        emit: (String, String, Int, Int, String, String, IssueSeverity, DiagnosticStage, DiagnosticQuickFix?) -> Unit
+        emit: (String, String, Int, Int, String, String, IssueSeverity, DiagnosticStage, DiagnosticQuickFix?, DiagnosticCoverage) -> Unit
     ) {
         fun isInsideAnyBlock(pos: Int): Boolean =
             blockRanges.any { (open, close) -> pos > open && pos < close }
@@ -683,7 +673,8 @@ object CssDiagnosticDetector : LanguageDiagnosticDetector {
                     "At-rule '@$name' is missing its required prelude.",
                     IssueSeverity.ERROR,
                     DiagnosticStage.PARSE_ERROR,
-                    null
+                    null,
+                    DiagnosticCoverage.PARSER_DIAGNOSTIC
                 )
             }
         }

@@ -47,7 +47,8 @@ class QodexUpgradeVerificationTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val entries = DiagnosticLibrary.ensureLoaded(context)
         assertEquals(1074, entries.size)
-        assertEquals(52, entries.count { it.coverage == DiagnosticCoverage.PARSER_DIAGNOSTIC })
+        assertEquals(51, entries.count { it.coverage == DiagnosticCoverage.PARSER_DIAGNOSTIC })
+        assertEquals(1, entries.count { it.coverage == DiagnosticCoverage.LINT_DIAGNOSTIC })
         assertEquals(8, entries.count { it.coverage == DiagnosticCoverage.RUNTIME_DIAGNOSTIC })
         assertEquals(1, entries.count { it.coverage == DiagnosticCoverage.ACTIVE_DETECTOR })
         assertEquals(0, entries.count { it.coverage == DiagnosticCoverage.COMPILER_DIAGNOSTIC })
@@ -191,9 +192,16 @@ class QodexUpgradeVerificationTest {
                 .none { it.ruleId == "css_unmatched_brace" }
         )
 
-        val badPy = "def f():\n\treturn 1\n"
-        val pyIssues = StaticCodeAnalyzer.analyze("a.py", "a.py", badPy, CodeLanguage.PYTHON)
-        assertTrue(pyIssues.any { it.ruleId == "python_tab_indentation" && it.severity == IssueSeverity.WARNING })
+        val tabPy = "def f():\n\treturn 1\n"
+        val pyIssues = StaticCodeAnalyzer.analyze("a.py", "a.py", tabPy, CodeLanguage.PYTHON)
+        assertTrue(pyIssues.none { it.ruleId == "python_tab_indentation" })
+        assertTrue(
+            pyIssues.any {
+                it.ruleId == "python_pep8_tab_indentation" &&
+                    it.severity == IssueSeverity.WARNING &&
+                    it.coverageTag == DiagnosticCoverage.LINT_DIAGNOSTIC.raw
+            }
+        )
 
         val cleanPy = """
             def f():
@@ -205,7 +213,7 @@ class QodexUpgradeVerificationTest {
         """.trimIndent()
         assertTrue(
             StaticCodeAnalyzer.analyze("ok.py", "ok.py", cleanPy, CodeLanguage.PYTHON)
-                .none { it.ruleId == "python_tab_indentation" }
+                .none { it.ruleId == "python_tab_indentation" || it.ruleId == "python_pep8_tab_indentation" }
         )
 
         // Empty file reports nullable line instead of fake line 1

@@ -132,9 +132,14 @@ class DiagnosticEngineVerificationTest {
 
         for ((expectedRule, css) in badCssCases) {
             val issues = DiagnosticEngine.analyze("s.css", "s.css", css, CodeLanguage.CSS)
+            val expectedCoverage = if (expectedRule == "css_css_unknown_or_invalid_property_name_declaration_is_discarded") {
+                DiagnosticCoverage.LINT_DIAGNOSTIC.raw
+            } else {
+                DiagnosticCoverage.PARSER_DIAGNOSTIC.raw
+            }
             assertTrue(
-                "Expected CSS rule $expectedRule for <$css>, got ${issues.map { it.ruleId }}",
-                issues.any { it.ruleId == expectedRule && it.coverageTag == DiagnosticCoverage.PARSER_DIAGNOSTIC.raw }
+                "Expected CSS rule $expectedRule ($expectedCoverage) for <$css>, got ${issues.map { "${it.ruleId}:${it.coverageTag}" }}",
+                issues.any { it.ruleId == expectedRule && it.coverageTag == expectedCoverage }
             )
         }
 
@@ -249,11 +254,12 @@ class DiagnosticEngineVerificationTest {
         val cssApplied = QuickFixApplier.apply(brokenCss, cssIssue.quickFix!!) as QuickFixApplier.ApplyResult.Applied
         assertTrue(cssApplied.newContent.contains("color: red;"))
 
-        // 5. Python leading TAB Quick Fix respecting tabSize=2
-        val brokenPy = "def f():\n\treturn 1\n"
-        val pyIssue = DiagnosticEngine.analyze("p.py", "p.py", brokenPy, CodeLanguage.PYTHON, tabSize = 2)
-            .first { it.ruleId == "python_tab_indentation" }
-        val pyApplied = QuickFixApplier.apply(brokenPy, pyIssue.quickFix!!) as QuickFixApplier.ApplyResult.Applied
+        // 5. Python leading TAB PEP 8 stylistic Quick Fix respecting tabSize=2
+        val tabPy = "def f():\n\treturn 1\n"
+        val pyIssues = DiagnosticEngine.analyze("p.py", "p.py", tabPy, CodeLanguage.PYTHON, tabSize = 2)
+        assertTrue(pyIssues.none { it.ruleId == "python_tab_indentation" })
+        val pyIssue = pyIssues.first { it.ruleId == "python_pep8_tab_indentation" }
+        val pyApplied = QuickFixApplier.apply(tabPy, pyIssue.quickFix!!) as QuickFixApplier.ApplyResult.Applied
         assertEquals("def f():\n  return 1\n", pyApplied.newContent)
 
         // 6. Content-hash cache hit verification

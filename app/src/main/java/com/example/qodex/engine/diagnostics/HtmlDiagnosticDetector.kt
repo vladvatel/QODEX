@@ -18,35 +18,6 @@ object HtmlDiagnosticDetector : LanguageDiagnosticDetector {
     override val id: String = "html5_tokenizer_parser"
     override val supportedLanguages: Set<CodeLanguage> = setOf(CodeLanguage.HTML)
 
-    private val KNOWN_NAMED_ENTITIES: Set<String> = setOf(
-        "amp", "lt", "gt", "quot", "apos", "nbsp", "copy", "reg", "trade", "euro", "pound", "yen",
-        "cent", "curren", "sect", "para", "deg", "plusmn", "sup1", "sup2", "sup3", "frac14", "frac12",
-        "frac34", "times", "divide", "middot", "bull", "hellip", "ndash", "mdash", "lsquo", "rsquo",
-        "sbquo", "ldquo", "rdquo", "bdquo", "laquo", "raquo", "lsaquo", "rsaquo", "prime", "Prime",
-        "iexcl", "iquest", "brvbar", "uml", "macr", "acute", "cedil", "micro", "not", "shy", "ordf",
-        "ordm", "larr", "uarr", "rarr", "darr", "harr", "lArr", "uArr", "rArr", "dArr", "hArr",
-        "minus", "lowast", "radic", "prop", "infin", "ang", "and", "or", "cap", "cup", "int", "there4",
-        "sim", "cong", "asymp", "ne", "equiv", "le", "ge", "sub", "sup", "nsub", "sube", "supe",
-        "oplus", "otimes", "perp", "sdot", "spades", "clubs", "hearts", "diams", "loz", "dagger",
-        "Dagger", "permil", "crarr", "forall", "part", "exist", "empty", "nabla", "isin", "notin",
-        "ni", "prod", "sum", "ensp", "emsp", "thinsp", "zwnj", "zwj", "lrm", "rlm", "oline", "frasl",
-        "weierp", "image", "real", "alefsym", "alpha", "beta", "gamma", "delta", "epsilon", "zeta",
-        "eta", "theta", "iota", "kappa", "lambda", "mu", "nu", "xi", "omicron", "pi", "rho", "sigma",
-        "sigmaf", "tau", "upsilon", "phi", "chi", "psi", "omega", "Alpha", "Beta", "Gamma", "Delta",
-        "Epsilon", "Zeta", "Eta", "Theta", "Iota", "Kappa", "Lambda", "Mu", "Nu", "Xi", "Omicron",
-        "Pi", "Rho", "Sigma", "Tau", "Upsilon", "Phi", "Chi", "Psi", "Omega", "thetasym", "upsih", "piv",
-        "Agrave", "Aacute", "Acirc", "Atilde", "Auml", "Aring", "AElig", "Ccedil", "Egrave", "Eacute",
-        "Ecirc", "Euml", "Igrave", "Iacute", "Icirc", "Iuml", "ETH", "Ntilde", "Ograve", "Oacute",
-        "Ocirc", "Otilde", "Ouml", "Oslash", "Ugrave", "Uacute", "Ucirc", "Uuml", "Yacute", "THORN",
-        "szlig", "agrave", "aacute", "acirc", "atilde", "auml", "aring", "aelig", "ccedil", "egrave",
-        "eacute", "ecirc", "euml", "igrave", "iacute", "icirc", "iuml", "eth", "ntilde", "ograve",
-        "oacute", "ocirc", "otilde", "ouml", "oslash", "ugrave", "uacute", "ucirc", "uuml", "yacute",
-        "thorn", "yuml", "OElig", "oelig", "Scaron", "scaron", "Yuml", "fnof", "circ", "tilde",
-        "Tab", "NewLine", "excl", "num", "dollar", "percnt", "lpar", "rpar", "ast", "plus", "comma",
-        "period", "sol", "colon", "semi", "equals", "quest", "commat", "lsqb", "bsol", "rsqb", "Hat",
-        "lowbar", "grave", "lcub", "verbar", "rcub", "check", "cross", "star", "dash", "vert", "Vert"
-    )
-
     private val RAW_TEXT_TAGS = setOf("script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes")
 
     override fun detect(input: DiagnosticInput): List<DiagnosticIssue> {
@@ -187,16 +158,20 @@ object HtmlDiagnosticDetector : LanguageDiagnosticDetector {
                 return p
             }
 
-            // Named character reference
-            if (content[p].isLetter()) {
+            // Named character reference (WHATWG HTML5 §13.2.5.73) — strictly case-sensitive
+            val first = content[p]
+            if (first in 'a'..'z' || first in 'A'..'Z') {
                 val nameStart = p
-                while (p < n && content[p].isLetterOrDigit()) p++
-                val name = content.substring(nameStart, p)
+                while (p < n && (content[p] in 'a'..'z' || content[p] in 'A'..'Z' || content[p] in '0'..'9')) {
+                    p++
+                }
                 val hasSemi = p < n && content[p] == ';'
                 if (hasSemi) {
+                    val name = content.substring(nameStart, p)
                     p++
-                    // In attribute values, URL query params rarely end with ';', only validate explicit '&name;'
-                    if (name !in KNOWN_NAMED_ENTITIES) {
+                    // Semicolon-terminated references must match an exact case-sensitive entry
+                    // from the complete 2,125 semicolon-terminated WHATWG HTML5 catalog.
+                    if (!HtmlEntityCatalog.isKnownSemicolonEntity(name)) {
                         emit(
                             "html_html_unknown_named_character_reference",
                             "HTML.unknown-named-character-reference ('&$name;')",
@@ -206,13 +181,22 @@ object HtmlDiagnosticDetector : LanguageDiagnosticDetector {
                             "Unknown named HTML character reference '&$name;'."
                         )
                     }
-                } else if (!inAttribute && name.length >= 2 && name !in KNOWN_NAMED_ENTITIES) {
-                    // Only flag unambiguous text tokens (avoid breaking "A&B" or query params)
-                    val nextCh = if (p < n) content[p] else '\u0000'
-                    if (nextCh != '=' && nextCh.isWhitespace()) {
-                        // Conservative: do not false-positive prose like "R&D"
-                    }
+                    return p
                 }
+
+                // Semicolon-less form: apply WHATWG longest-prefix match against the 106 legacy entries.
+                val legacyMatch = HtmlEntityCatalog.findLongestLegacyMatch(content, nameStart)
+                if (legacyMatch != null) {
+                    val afterLegacy = nameStart + legacyMatch.length
+                    val nextCh = if (afterLegacy < n) content[afterLegacy] else null
+                    // Per WHATWG §13.2.5.73: inside attribute values, a legacy semicolon-less
+                    // reference followed by ASCII alphanumeric or '=' stays literal (e.g. ?a=1&copy=2);
+                    // either way it must not trigger unknown-named-character-reference.
+                    return afterLegacy
+                }
+
+                // Ambiguous ampersand without ';' (e.g. URL query param ?a=1&b=2 or prose "R&D"):
+                // do not report unknown-named-character-reference false positives.
                 return p
             }
             return p

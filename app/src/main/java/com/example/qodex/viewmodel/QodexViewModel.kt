@@ -28,6 +28,8 @@ import com.example.qodex.engine.DiagnosticLibrary
 import com.example.qodex.engine.HtmlPreviewBundler
 import com.example.qodex.engine.RuntimeEngineRegistry
 import com.example.qodex.engine.StaticCodeAnalyzer
+import com.example.qodex.engine.diagnostics.CssPropertyCatalog
+import com.example.qodex.engine.diagnostics.HtmlEntityCatalog
 import com.example.qodex.engine.diagnostics.JavaScriptRuntimeDiagnosticParser
 import com.example.qodex.engine.diagnostics.QuickFixApplier
 import com.example.qodex.engine.runtime.ExecutionCoordinator
@@ -162,7 +164,10 @@ class QodexViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            DiagnosticLibrary.ensureLoaded(getApplication())
+            val app = getApplication<Application>()
+            DiagnosticLibrary.ensureLoaded(app)
+            HtmlEntityCatalog.ensureLoaded(app)
+            CssPropertyCatalog.ensureLoaded(app)
         }
         observeMonetization()
         bootstrapWorkspace()

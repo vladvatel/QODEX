@@ -15,6 +15,11 @@ enum class DiagnosticCoverage(val raw: String, val labelRo: String, val labelEn:
         labelRo = "Diagnostic din parser real offline",
         labelEn = "Real offline parser diagnostic"
     ),
+    LINT_DIAGNOSTIC(
+        raw = "lint_diagnostic",
+        labelRo = "Avertisment static / Lint offline",
+        labelEn = "Static lint warning offline"
+    ),
     RUNTIME_DIAGNOSTIC(
         raw = "runtime_diagnostic",
         labelRo = "Diagnostic capturat din runtime",
@@ -250,6 +255,28 @@ object DiagnosticLibrary {
             guidanceEn = "Split large source files into smaller modules for automatic scanning.",
             verificationRo = "Fișierele sub 512 KB sunt scanate automat și intră în cache-ul bazat pe hash.",
             verificationEn = "Files under 512 KB are scanned automatically and cached by content hash."
+        ),
+        DiagnosticGuideEntry(
+            ruleId = "python_pep8_tab_indentation",
+            language = "PYTHON",
+            originalIdentifier = "QODEX.python.pep8-tab-indentation",
+            category = "warning",
+            stage = "STATIC_WARNING",
+            severity = "WARNING",
+            coverage = DiagnosticCoverage.LINT_DIAGNOSTIC,
+            titleRo = "Stil PEP 8: indentare cu TAB (validă în Python)",
+            titleEn = "PEP 8 style: TAB indentation (valid Python)",
+            explanationRo = "Indentarea consecventă cu caractere TAB este perfect validă în Python 3 și nu declanșează TabError. Acesta este doar un avertisment stilistic PEP 8 care recomandă spații pentru consecvență între editoare.",
+            explanationEn = "Consistent TAB indentation is completely valid in Python 3 and does not raise TabError. This is only a stylistic PEP 8 warning recommending spaces for cross-editor consistency.",
+            causeRo = "Linia de cod folosește caractere '\\t' la începutul indentării în loc de spații.",
+            causeEn = "The code line uses leading '\\t' characters for indentation instead of spaces.",
+            badExample = "def main():\n\tprint(\"hi\")",
+            goodExample = "def main():\n    print(\"hi\")",
+            guidanceRo = "Dacă dorești să urmezi ghidul PEP 8, poți converti taburile în spații folosind repararea rapidă (care respectă pozițiile reale ale tab stopurilor).",
+            guidanceEn = "To follow PEP 8, convert leading tabs to spaces using the Quick Fix (which respects actual tab stop positions).",
+            verificationRo = "După conversia la spații cu păstrarea alinierii pe tab stopuri, avertismentul stilistic dispare fără a modifica structura blocurilor.",
+            verificationEn = "After converting to spaces while preserving tab-stop alignment, the stylistic warning clears without altering block structure.",
+            supportsQuickFix = true
         )
     ).associateBy { it.ruleId }
 
